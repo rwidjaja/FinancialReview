@@ -46,7 +46,9 @@ def _save_eod_values(by_symbol: dict) -> None:
     """
     try:
         _trade_date = _et_now().isoformat()
-        _dbm.eod_save(_trade_date, by_symbol)
+        if not _dbm.eod_save(_trade_date, by_symbol):
+            print(f"[eod] EOD snapshot for {_trade_date} NOT saved (failed integrity guard)")
+            return
         if _VERBOSE:
             print(f"[eod] Saved end-of-day snapshot for {_trade_date} ({len(by_symbol)} symbols)")
     except Exception as _e:

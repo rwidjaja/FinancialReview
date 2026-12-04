@@ -444,11 +444,111 @@ def cache_delete_prefix(prefix: str) -> int:
 
 # ── EOD values ────────────────────────────────────────────────────────────────
 
-def eod_save(trade_date: str, by_symbol: dict) -> None:
-    """Persist EOD market values. by_symbol: {sym: {market_value, shares, price}}"""
+# ── Write guards (data integrity) ─────────────────────────────────────────────
+# A bad price feed once produced $0 prices for every non-cash holding and the
+# result was persisted as if it were real (2026-11-11). These thresholds gate
+# every snapshot write: a rejected write is logged and skipped, never stored.
+SNAPSHOT_MAX_DROP_PCT = 0.50    # reject a total that is >50% below the last good one
+# Symbols (or suffixes) whose price may legitimately be zero / flat $1.00.
+CASH_LIKE_SYMBOLS = frozenset({"CASH", "SWVXX"})
+ZERO_PRICE_OK_SUFFIXES = (".RT", ".WS", ".WT")   # rights / warrants can expire worthless
+
+
+def _is_cash_like(sym: str, price) -> bool:
+    """Cash and money-market funds are priced at a flat $1.00."""
+    if sym in CASH_LIKE_SYMBOLS:
+        return True
+    try:
+        return abs(float(price) - 1.0) < 1e-9
+    except (TypeError, ValueError):
+        return False
+
+
+def zero_priced_symbols(by_symbol: dict) -> list:
+    """Held non-cash symbols (shares > 0) whose price is missing or <= 0."""
+    bad = []
+    for sym, v in (by_symbol or {}).items():
+        if _is_cash_like(sym, v.get("price")) or sym.upper().endswith(ZERO_PRICE_OK_SUFFIXES):
+            continue
+        try:
+            held = float(v.get("shares") or 0) > 0
+            price = float(v.get("price") or 0)
+        except (TypeError, ValueError):
+            held, price = True, 0.0
+        if held and price <= 0:
+            bad.append(sym)
+    return sorted(bad)
+
+
+def zero_priced_positions(accounts: list) -> list:
+    """Same check over portfolio account dicts ({positions: [{symbol, shares,
+    current_price, price_stale?}]}). Stale-priced (fallback) positions count too."""
+    bad = set()
+    for acct in accounts or []:
+        for p in acct.get("positions", []):
+            if p.get("is_money_market"):
+                continue
+            sym = p["symbol"]
+            if sym.upper().endswith(ZERO_PRICE_OK_SUFFIXES):
+                continue   # rights/warrants may be unquoted or worthless
+            if p.get("price_stale"):
+                bad.add(sym)
+                continue
+            bad.update(zero_priced_symbols({sym: {
+                "price": p.get("current_price"), "shares": p.get("shares")}}))
+    return sorted(bad)
+
+
+def eod_last_good_prices() -> dict:
+    """{symbol: most recent price > 0} from eod_values (fallback when a live
+    quote is unavailable, so a missing price never becomes $0)."""
+    rows = _conn().execute(
+        """SELECT e.symbol, e.price FROM eod_values e
+           JOIN (SELECT symbol, MAX(trade_date) d FROM eod_values
+                 WHERE price > 0 GROUP BY symbol) m
+             ON e.symbol = m.symbol AND e.trade_date = m.d"""
+    ).fetchall()
+    return {r["symbol"]: float(r["price"]) for r in rows}
+
+
+def eod_save(trade_date: str, by_symbol: dict, force: bool = False) -> bool:
+    """Persist EOD market values. by_symbol: {sym: {market_value, shares, price}}
+
+    Returns True if written. Refuses (logs a warning, returns False) when the
+    batch holds zero/missing prices for non-cash positions, or its total value
+    is more than SNAPSHOT_MAX_DROP_PCT below the previous recorded day's total.
+    """
     from datetime import datetime, timezone
-    now = datetime.now(timezone.utc).isoformat()
+    if not by_symbol:
+        return False
     c = _conn()
+    if not force:
+        zeros = zero_priced_symbols(by_symbol)
+        if zeros:
+            print(f"[db] WARNING: refusing EOD save for {trade_date}: zero/missing "
+                  f"price for held positions {zeros}")
+            return False
+        # Drop check on the MERGED day (rows already stored for trade_date, overlaid
+        # with this batch), measured against the previous day's value of the SAME
+        # symbols. Batches can be partial (e.g. the split-rebase re-save carries
+        # only the rebased symbols), so comparing a raw batch total to the prior
+        # day's full total would falsely refuse them.
+        merged = {r["symbol"]: float(r["market_value"] or 0) for r in c.execute(
+            "SELECT symbol, market_value FROM eod_values WHERE trade_date = ?",
+            (trade_date,))}
+        merged.update({s: float(v.get("market_value") or 0) for s, v in by_symbol.items()})
+        prev_rows = c.execute(
+            """SELECT symbol, market_value FROM eod_values
+               WHERE trade_date = (SELECT MAX(trade_date) FROM eod_values WHERE trade_date < ?)""",
+            (trade_date,),
+        ).fetchall()
+        prev_total = sum(float(r["market_value"] or 0) for r in prev_rows if r["symbol"] in merged)
+        total = sum(merged.values())
+        if prev_total > 0 and total < prev_total * (1 - SNAPSHOT_MAX_DROP_PCT):
+            print(f"[db] WARNING: refusing EOD save for {trade_date}: total ${total:,.0f} is "
+                  f">{SNAPSHOT_MAX_DROP_PCT:.0%} below previous ${prev_total:,.0f}")
+            return False
+    now = datetime.now(timezone.utc).isoformat()
     c.executemany(
         """INSERT OR REPLACE INTO eod_values
                (symbol, trade_date, market_value, shares, price, updated_at)
@@ -460,6 +560,7 @@ def eod_save(trade_date: str, by_symbol: dict) -> None:
         ],
     )
     c.commit()
+    return True
 
 
 def eod_load() -> dict:
@@ -1139,7 +1240,7 @@ def migrate_json_files() -> None:
                 d = json.load(f)
             trade_date = d.get("_date", "")
             if trade_date and d.get("by_symbol"):
-                eod_save(trade_date, d["by_symbol"])
+                eod_save(trade_date, d["by_symbol"], force=True)   # legacy one-time import
                 print("[db] Migrated _eod_values.json → eod_values")
         except Exception as e:
             print(f"[db] eod_values migration skipped: {e}")
@@ -1272,8 +1373,10 @@ def balance_snapshot_record(
     accounts: dict | None = None,
     session_high: float | None = None,
     session_low:  float | None = None,
-) -> None:
+    force: bool = False,
+) -> bool:
     """Upsert an open or close balance snapshot for a trading day.
+    Returns True if written, False if refused.
 
     accounts:     optional {account_key: value} per-sleeve breakdown.
     session_high: portfolio value at position daily highs (backfill from yfinance High).
@@ -1290,7 +1393,21 @@ def balance_snapshot_record(
     import market_calendar as _mcal_bal
     if not _mcal_bal.is_trading_day(date):
         print(f"[db] refusing balance snapshot for non-trading day {date} ({label})")
-        return
+        return False
+    if not force:
+        # Plausibility guard: a total far below the last recorded one means a
+        # broken price feed (zero prices), not a real crash.
+        prev = _conn().execute(
+            """SELECT date, label, total_value FROM balance_snapshots
+               WHERE date < ?
+               ORDER BY date DESC, (label = 'close') DESC LIMIT 1""",
+            (date,),
+        ).fetchone()
+        if prev and prev["total_value"] and total_value < prev["total_value"] * (1 - SNAPSHOT_MAX_DROP_PCT):
+            print(f"[db] WARNING: refusing {label} balance snapshot for {date}: "
+                  f"${total_value:,.0f} is >{SNAPSHOT_MAX_DROP_PCT:.0%} below last recorded "
+                  f"${prev['total_value']:,.0f} ({prev['date']} {prev['label']})")
+            return False
     _conn().execute(
         """INSERT OR REPLACE INTO balance_snapshots
                (ts, date, label, total_value, accounts, session_high, session_low, recorded_at)
@@ -1304,6 +1421,7 @@ def balance_snapshot_record(
         ),
     )
     _conn().commit()
+    return True
 
 
 def _snap_row(r) -> dict:

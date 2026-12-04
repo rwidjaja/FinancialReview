@@ -872,6 +872,14 @@ def fetch_all_data() -> Dict[str, Any]:
     grand_day_change = 0.0   # portfolio-level day P&L (skips money-market)
     taxable_income = 0.0
 
+    # Last good recorded price per symbol — used when a live quote is missing so a
+    # data outage never turns into a $0 price (and a bogus ~100% portfolio drop).
+    try:
+        import db_manager as _dbm_px
+        _last_good_px = _dbm_px.eod_last_good_prices()
+    except Exception:
+        _last_good_px = {}
+
     for acct_key, acct_data in portfolio.items():
         label = acct_data.get("label", acct_key)
         positions_data = acct_data.get("positions", {})
@@ -886,6 +894,12 @@ def fetch_all_data() -> Dict[str, Any]:
             snap_d = snapshots.get(sym, {})
             is_mmf = snap_d.get("is_money_market") or pos.get("is_money_market", False)
             price = snap_d.get("price") or (1.0 if is_mmf else 0.0)
+            price_stale = False
+            if not price:
+                price = _last_good_px.get(sym, 0.0)
+                price_stale = True
+                print(f"[portfolio] No live price for {sym} — using last recorded "
+                      f"price {price} (stale)")
             market_val = shares * price
             cost_basis = shares * cost_per
             pnl = market_val - cost_basis
@@ -970,6 +984,7 @@ def fetch_all_data() -> Dict[str, Any]:
                 "fund_type":             "MONEY_MARKET" if is_mmf else fund_configs.get(sym, {}).get("FUND_TYPE", "UNKNOWN"),
                 "benchmark":             fund_configs.get(sym, {}).get("BENCHMARK", "SPY"),
                 "is_money_market":       is_mmf,
+                "price_stale":           price_stale,
             })
 
         acct_pnl = acct_value - acct_cost
@@ -1034,6 +1049,11 @@ def fetch_all_data() -> Dict[str, Any]:
         for _acct in accounts:
             for _pos in _acct["positions"]:
                 _s = _pos["symbol"]
+                if (_pos.get("price_stale") and not (price_map and _s in price_map)
+                        and not _s.upper().endswith(_dbm.ZERO_PRICE_OK_SUFFIXES)):
+                    # No live price: never persist a stale/zero price as an EOD value.
+                    print(f"[eod] Skipping EOD save — no live price for {_s}")
+                    return {}
                 _p = price_map.get(_s, _pos["current_price"]) if price_map else _pos["current_price"]
                 _sh = _pos["shares"]
                 if _s not in _out:
@@ -1152,12 +1172,13 @@ def fetch_all_data() -> Dict[str, Any]:
             _after_close = _et_min_fb >= _NYSE_CLOSE_MIN   # 4:00 PM ET or later
             if not _is_trading_day_today or _after_close:
                 _eod_new = _build_eod_from_positions()
-                _save_eod_values(_eod_new)
-                _eod_by_sym.update(_eod_new)
-                _eod_date = _today_str
-                if _VERBOSE:
-                    print(f"[eod] Saved current-price EOD baseline (yfinance skipped/unavailable, "
-                          f"market closed, {len(_eod_new)} symbols)")
+                if _eod_new:
+                    _save_eod_values(_eod_new)
+                    _eod_by_sym.update(_eod_new)
+                    _eod_date = _today_str
+                    if _VERBOSE:
+                        print(f"[eod] Saved current-price EOD baseline (yfinance skipped/unavailable, "
+                              f"market closed, {len(_eod_new)} symbols)")
             else:
                 if _VERBOSE:
                     print("[eod] yfinance bootstrap failed during market hours — "

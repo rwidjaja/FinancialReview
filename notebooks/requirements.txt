@@ -1,0 +1,9 @@
+pandas>=2.2        # developed on pandas 3
+numpy>=1.26
+jinja2>=3        # pandas Styler (the formatted tables)
+plotly>=6
+ipywidgets>=8.1    # interactive controls (fr_analysis.ui); notebooks still render static without it
+jupyterlab>=4      # or any Jupyter server; skip if one is already installed
+pandas-market-calendars>=4   # optional: exact NYSE sessions for re-dating eod_values (falls back to weekdays + snapshot dates)
+# yfinance>=0.2.40 # optional, only for fetch_benchmarks.py on the Mac that runs sync_to_jupyter.sh (the notebooks never download anything)
+# kaleido>=1       # optional, only for export_figures.py (PNG export of the figures)

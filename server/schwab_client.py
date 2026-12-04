@@ -1014,7 +1014,7 @@ def get_portfolio_snapshot(force_reload: bool = False) -> Optional[Dict]:
                 # NAV is always $1.00 — no price update needed
                 pos["change"] = 0.0
                 pos["change_pct"] = 0.0
-            elif q:
+            elif q and q.get("price"):   # a 0 quote means "no data", not a $0 price
                 live_price = q["price"]
                 pos["current_price"] = live_price
                 pos["market_value"] = pos["shares"] * live_price

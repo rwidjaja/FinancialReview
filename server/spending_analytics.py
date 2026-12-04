@@ -7,15 +7,16 @@ intelligence used by the Summary and Detail tabs, and fed into the
 simulation engine for more accurate projections.
 
 CSV format: Date,Account,Description,Category,Tags,Amount
-  Date:   YYYY-MM-DD
+  Date:   YYYY-MM-DD, YYYY/MM/DD, m/d/yy, m/d/yyyy, or mangled 20MM/D/YY
   Amount: negative = expense, positive = income/deposit
 """
 from __future__ import annotations
 import csv
 import os
+import re
 import statistics
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
 _DIR      = os.path.dirname(os.path.abspath(__file__))
@@ -104,13 +105,50 @@ def _parse_amount(s: str) -> Optional[float]:
         return None
 
 
-def _parse_date(s: str) -> Optional[date]:
-    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y"):
-        try:
-            return datetime.strptime(s.strip(), fmt).date()
-        except ValueError:
-            pass
-    return None
+MIN_TXN_DATE      = date(2000, 1, 1)
+MAX_FUTURE_DAYS   = 7   # pending bank items may be dated slightly ahead
+
+
+def _parse_date(s: str, today: Optional[date] = None) -> Optional[date]:
+    """
+    Parse a transactions.csv date; return None (never raise) if invalid.
+
+    Supported: YYYY-MM-DD, YYYY/MM/DD, m/d/yy, m/d/yyyy, and the Excel-mangled
+    "20MM/D/YY" form (e.g. 2011/2/26 -> 2026-11-02): a 4-digit first field
+    in 2001..2012 means month = n - 2000, day = 2nd field, year = 2000 + 3rd.
+    Dates before MIN_TXN_DATE or after today + MAX_FUTURE_DAYS are rejected
+    (`today` defaults to date.today(); overridable for tests).
+    """
+    s = (s or "").strip()
+    if not s:
+        return None
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", s)
+    if m:
+        y, mo, d = (int(g) for g in m.groups())
+    else:
+        parts = s.split("/")
+        if len(parts) != 3 or not all(p.isdigit() for p in parts):
+            return None
+        a, b, c = (int(p) for p in parts)
+        if len(parts[0]) == 4:
+            if 2001 <= a <= 2012:      # mangled: 20MM / D / YY
+                if len(parts[2]) > 2:
+                    return None
+                y, mo, d = 2000 + c, a - 2000, b
+            else:                      # real Y/m/d
+                y, mo, d = a, b, c
+        elif len(parts[0]) <= 2 and len(parts[1]) <= 2 and len(parts[2]) in (2, 4):
+            mo, d, y = a, b, (c + 2000 if len(parts[2]) == 2 else c)
+        else:
+            return None
+    try:
+        dt = date(y, mo, d)
+    except ValueError:
+        return None
+    latest = (today or date.today()) + timedelta(days=MAX_FUTURE_DAYS)
+    if dt < MIN_TXN_DATE or dt > latest:
+        return None
+    return dt
 
 
 def _parse_row(row: dict) -> Optional[dict]:

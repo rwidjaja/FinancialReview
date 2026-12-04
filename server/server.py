@@ -345,6 +345,14 @@ def _balance_snapshot_loop() -> None:
                     print(f"[balance] {today} {et.strftime('%H:%M')} ET — total_value={total}, waiting")
                 continue
 
+            # Never record a snapshot built from missing/zero/stale prices
+            # (a data outage produced a $0-priced "close" on 2026-11-11).
+            _bad_px = _dbm.zero_priced_positions(cached.get("accounts"))
+            if _bad_px:
+                print(f"[balance] WARNING: {today} {et.strftime('%H:%M')} ET — skipping snapshot, "
+                      f"no live price for {_bad_px}")
+                continue
+
             # Single DB read — all checks use today's date explicitly
             rows = _dbm.balance_snapshots_get(days=3)
 
@@ -2052,6 +2060,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     self.end_headers()
                     self.wfile.write(json.dumps({'error': 'portfolio data not loaded yet'}).encode())
                     return
+                _bad_px = _cap_dbm.zero_priced_positions(_cached.get('accounts'))
+                if _bad_px:
+                    print(f"[balance] WARNING: manual capture refused, no live price for {_bad_px}")
+                    self.send_response(409)
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Access-Control-Allow-Origin', '*')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({
+                        'status': 'refused', 'captured': [],
+                        'reason': f'no live price for {", ".join(_bad_px)}',
+                    }).encode())
+                    return
                 _et    = _dt2.now(_pytz.timezone('US/Eastern'))
                 _date  = _et.strftime('%Y-%m-%d')
                 _mins  = _et.hour * 60 + _et.minute
@@ -2080,12 +2100,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 _cap_sl: float | None = None
                 if _label == 'close' and _is_weekday:
                     _cap_sh, _cap_sl = _fetch_session_hl(_date, _cached)
-                _cap_dbm.balance_snapshot_record(
+                _ok = _cap_dbm.balance_snapshot_record(
                     _date, _label, _val, _acct_bk or None,
                     session_high=_cap_sh, session_low=_cap_sl,
                 )
-                _captured = [{'label': _label, 'total_value': round(_val, 2),
-                               'session_high': _cap_sh, 'session_low': _cap_sl}]
+                _refused_reason = None
+                if _ok:
+                    _captured = [{'label': _label, 'total_value': round(_val, 2),
+                                   'session_high': _cap_sh, 'session_low': _cap_sl}]
+                else:
+                    _captured = []
+                    _refused_reason = 'snapshot refused by integrity guard (see server log)'
 
                 # ── Back-fill today's open if missing ─────────────────────
                 # Always attempt on a weekday when the session has started
@@ -2160,11 +2185,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
                                 _low_total,  _      = _port_value(_lo) if _lo else (None, None)
 
                                 if _open_total and _oa_bk:
-                                    _cap_dbm.balance_snapshot_record(
+                                    if not _cap_dbm.balance_snapshot_record(
                                         _date, 'open', _open_total, _oa_bk,
                                         session_high=_high_total,
                                         session_low=_low_total,
-                                    )
+                                    ):
+                                        raise RuntimeError("open backfill refused by integrity guard")
                                     _captured.append({'label': 'open', 'total_value': _open_total,
                                                       'session_high': _high_total, 'session_low': _low_total})
                                     _open_inserted = True
@@ -2179,8 +2205,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 self.wfile.write(json.dumps({
-                    'status': 'ok', 'date': _date,
+                    'status': 'ok' if _captured else 'refused', 'date': _date,
                     'captured': _captured,
+                    'reason': _refused_reason,
                     'open_backfilled': _open_inserted,
                 }).encode())
                 if _DEBUG_REFRESH:
@@ -2318,25 +2345,29 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         # New date — insert full row
                         _res = _compute_port(_hist_close, _acct_data)
                         if _res:
-                            _bf_dbm.balance_snapshot_record(
+                            if _bf_dbm.balance_snapshot_record(
                                 _date2, 'close', _res[0], _res[1],
                                 session_high=_res_h[0] if _res_h else None,
                                 session_low =_res_l[0] if _res_l else None,
-                            )
-                            _inserted += 1
+                            ):
+                                _inserted += 1
+                            else:
+                                print(f"[balance] backfill of {_date2} close refused by integrity guard")
+                                _skipped += 1
                         else:
                             _skipped += 1
                     elif _existing_close.get('session_high') is None and (_res_h or _res_l):
                         # Existing row missing H/L — patch it in via INSERT OR REPLACE
                         # Preserve the original total_value and accounts
-                        _bf_dbm.balance_snapshot_record(
+                        if not _bf_dbm.balance_snapshot_record(
                             _date2,
                             _existing_close['label'],
                             _existing_close['total_value'],
                             _existing_close.get('accounts') or None,
                             session_high=_res_h[0] if _res_h else None,
                             session_low =_res_l[0] if _res_l else None,
-                        )
+                        ):
+                            print(f"[balance] H/L patch of {_date2} refused by integrity guard")
                         _updated += 1
                     else:
                         _skipped += 1
@@ -2345,7 +2376,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     if _date2 not in _has_open and _hist_open:
                         _res = _compute_port(_hist_open, _acct_data)
                         if _res:
-                            _bf_dbm.balance_snapshot_record(_date2, 'open', _res[0], _res[1])
+                            if not _bf_dbm.balance_snapshot_record(_date2, 'open', _res[0], _res[1]):
+                                print(f"[balance] backfill of {_date2} open refused by integrity guard")
                             _inserted += 1
 
                 self.send_response(200)
