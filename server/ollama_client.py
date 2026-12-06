@@ -18,32 +18,23 @@ _DEBUG = os.environ.get("DASHBOARD_DEBUG") == "1"
 _OLLAMA_BASE_URL  = "http://localhost:11434/api"
 _OLLAMA_CLOUD_URL = "https://ollama.com/api/tags"
 
-# ── OpenRouter endpoint (used when an API key is available) ───────────────────
-_OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+# ── Cloud models (ollama.com) ─────────────────────────────────────────────────
+# Default for every "no local model → use cloud" fallback. Keep in sync with
+# https://ollama.com/api/tags — retired models return HTTP 410.
+DEFAULT_CLOUD_MODEL = "glm-5.3-flash"
 
-# Mapping from Ollama/short model names → OpenRouter model IDs
-_OPENROUTER_MODEL_MAP = {
-    "kimi-k2.5":             "moonshotai/kimi-k2",
-    "kimi-k2-thinking":      "moonshotai/kimi-k2",
-    "gemma3:27b":            "google/gemma-3-27b-it",
-    "qwen3:32b":             "qwen/qwen3-32b",
-    "llama3.3:70b":          "meta-llama/llama-3.3-70b-instruct",
-    "mistral-small3.1:24b":  "mistralai/mistral-small-3.1-24b-instruct",
-    "glm-4":                 "thudm/glm-4-9b",
-    "qwen3-coder:480b":      "qwen/qwen3-coder-480b-a35b-instruct",
-}
-
-# ── Recommended cloud models (shown in UI regardless of cloud API response) ──
+# Recommended cloud models (shown in UI regardless of cloud API response)
 _RECOMMENDED_MODELS = [
-    {"id": "kimi-k2.5",          "label": "Kimi K2.5 · OpenRouter"},
-    {"id": "gemma3:27b",          "label": "Gemma 3 27B · OpenRouter"},
-    {"id": "qwen3:32b",           "label": "Qwen 3 32B · OpenRouter"},
-    {"id": "llama3.3:70b",        "label": "Llama 3.3 70B · OpenRouter"},
-    {"id": "mistral-small3.1:24b","label": "Mistral Small 3.1 · OpenRouter"},
+    {"id": "glm-5.3-flash",       "label": "GLM 5.3 Flash · Ollama Cloud"},
+    {"id": "kimi-k2.6",           "label": "Kimi K2.6 · Ollama Cloud"},
+    {"id": "deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash · Ollama Cloud"},
+    {"id": "gpt-oss:120b",        "label": "GPT-OSS 120B · Ollama Cloud"},
+    {"id": "gemma4:31b",          "label": "Gemma 4 31B · Ollama Cloud"},
 ]
 
 _CLOUD_MODEL_IDS = {m["id"] for m in _RECOMMENDED_MODELS} | {
-    "kimi-k2-thinking", "glm-4", "glm-5", "glm-5.1", "qwen3-coder:480b", "gemma4:31b"
+    "glm-5.3", "glm-5.4", "kimi-k3", "kimi-k3.1-pro", "minimax-m3", "minimax-m3.1-flash",
+    "mistral-large-4", "nemotron-3-super", "nemotron-3-ultra", "gpt-oss:20b",
 }
 
 # ── Debug flag ────────────────────────────────────────────────────────────────
@@ -154,7 +145,7 @@ def is_ollama_running() -> bool:
 
 def query_ollama(
     prompt: str,
-    model: str = "kimi-k2.5",
+    model: str = "cloud:" + DEFAULT_CLOUD_MODEL,
     system_prompt: Optional[str] = None,
     context: Optional[str] = None,
     temperature: float = 0.3,
@@ -169,19 +160,18 @@ def query_ollama(
     is_cloud = model.startswith("cloud:") or model in _CLOUD_MODEL_IDS
 
     if is_cloud:
-        actual_key = api_key
-        if not actual_key:
-            # Model name itself may embed the key id: "cloud:rwidjaja9"
-            if model.startswith("cloud:"):
-                key_or_model = model.split("cloud:", 1)[1]
-                if key_or_model in _API_KEYS:
-                    actual_key = _API_KEYS[key_or_model]
-                else:
-                    # It's a model name like "cloud:kimi-k2.5"; use first available key
-                    actual_key = next(iter(_API_KEYS.values()), "")
-            else:
-                actual_key = next(iter(_API_KEYS.values()), "")
-        return _query_cloud(prompt, model, actual_key, system_prompt, temperature, max_tokens, result)
+        # Explicit key, or a key id embedded in the model ("cloud:rwidjaja9"),
+        # pins one key. Otherwise rotate through every key in ai_keys.json so
+        # an out-of-credit / rate-limited key doesn't sink the call.
+        if api_key:
+            keys = [api_key]
+        elif model.startswith("cloud:") and model.split("cloud:", 1)[1] in _API_KEYS:
+            keys = [_API_KEYS[model.split("cloud:", 1)[1]]]
+        else:
+            keys = list(_API_KEYS.values()) or [""]
+        if context:
+            prompt = f"{context}\n\n{prompt}"
+        return _query_cloud(prompt, model, keys, system_prompt, temperature, max_tokens, result)
 
     # ── Local Ollama ──────────────────────────────────────────────────────
     try:
@@ -194,7 +184,9 @@ def query_ollama(
 
         resp = requests.post(
             f"{_OLLAMA_BASE_URL}/chat",
-            json={"model": model, "messages": messages, "stream": False,
+            # think=False: thinking models (qwen3.x etc.) otherwise burn the
+            # whole num_predict budget on reasoning and return empty content.
+            json={"model": model, "messages": messages, "stream": False, "think": False,
                   "options": {"temperature": temperature, "num_predict": max_tokens}},
             timeout=180,
         )
@@ -215,73 +207,77 @@ def query_ollama(
     return result
 
 
+# HTTP statuses that mean "this key can't serve the request" — try the next one.
+_ROTATE_ON = {401, 402, 403, 429}
+
+
 def _query_cloud(
     prompt: str,
     model: str,
-    api_key: str,
+    api_keys: List[str],
     system_prompt: Optional[str],
     temperature: float,
     max_tokens: int,
     result: Dict,
 ) -> Dict:
-    """Query ollama.com cloud API with Bearer auth (requires Ollama subscription).
-    Falls back gracefully if no key is available.
-    """
-    try:
-        model_name = model.replace("cloud:", "")
-        # If model_name is actually a key id (legacy), use the default recommended model
-        if model_name in _API_KEYS:
-            model_name = _RECOMMENDED_MODELS[0]["id"]
+    """Query ollama.com cloud API with Bearer auth, trying each key in turn
+    until one isn't out of credit / rate-limited / unauthorized."""
+    model_name = model.replace("cloud:", "")
+    # If model_name is actually a key id (legacy), use the default cloud model
+    if model_name in _API_KEYS:
+        model_name = DEFAULT_CLOUD_MODEL
+    result["model"] = f"cloud:{model_name}"
 
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": prompt})
+    messages = []
+    if system_prompt:
+        messages.append({"role": "system", "content": system_prompt})
+    messages.append({"role": "user", "content": prompt})
 
-        # Clean the key (strip whitespace/BOM) and build headers
+    errors: List[str] = []
+    for i, api_key in enumerate(api_keys):
         key_clean = api_key.strip() if isinstance(api_key, str) else ""
         headers: Dict[str, str] = {"Content-Type": "application/json"}
         if key_clean:
             headers["Authorization"] = f"Bearer {key_clean}"
-            print(f"[ollama] cloud → model={model_name} key_len={len(key_clean)} key_prefix={key_clean[:8]}…")
-        else:
-            print(f"[ollama] cloud → model={model_name} (no key — unauthenticated)")
-
-        resp = requests.post(
-            "https://ollama.com/api/chat",
-            headers=headers,
-            json={
-                "model":       model_name,
-                "messages":    messages,
-                "stream":      False,
-                "temperature": temperature,
-                "max_tokens":  max_tokens,
-            },
-            timeout=180,
-        )
-        result["model"] = f"cloud:{model_name}"
-        print(f"[ollama] cloud response: {resp.status_code}")
+        if _DEBUG:
+            print(f"[ollama] cloud → model={model_name} key {i + 1}/{len(api_keys)}")
+        try:
+            resp = requests.post(
+                "https://ollama.com/api/chat",
+                headers=headers,
+                json={
+                    "model":    model_name,
+                    "messages": messages,
+                    "stream":   False,
+                    "think":    False,
+                    "options":  {"temperature": temperature, "num_predict": max_tokens},
+                },
+                timeout=180,
+            )
+        except Exception as e:
+            errors.append(f"key {i + 1}: {e}")
+            continue
         if resp.status_code == 200:
             data = resp.json()
             result["success"]  = True
             result["response"] = data.get("message", {}).get("content", "")
-            usage = data.get("usage", {})
-            result["usage"] = {
-                "prompt_tokens":     usage.get("prompt_tokens", 0),
-                "completion_tokens": usage.get("completion_tokens", 0),
-                "total_tokens":      usage.get("total_tokens", 0),
-            }
-        else:
-            result["error"] = f"Cloud API {resp.status_code}: {resp.text[:400]}"
-    except Exception as e:
-        result["error"] = f"Cloud API error: {e}"
+            p, c = data.get("prompt_eval_count", 0), data.get("eval_count", 0)
+            result["usage"] = {"prompt_tokens": p, "completion_tokens": c, "total_tokens": p + c}
+            result["error"] = ""
+            return result
+        errors.append(f"key {i + 1}: {resp.status_code}")
+        result["error"] = f"Cloud API {resp.status_code}: {resp.text[:400]}"
+        if resp.status_code not in _ROTATE_ON:
+            break   # model/request problem (e.g. 410 retired) — other keys won't help
 
+    if len(api_keys) > 1 and errors:
+        result["error"] = f"{result['error']}  [tried {len(errors)}/{len(api_keys)} keys: {', '.join(errors)}]"
     return result
 
 
 def query_chart_spec(
     prompt: str,
-    model: str = "cloud:kimi-k2.5",
+    model: str = "cloud:" + DEFAULT_CLOUD_MODEL,
     api_key_id: str = "",
 ) -> Dict[str, Any]:
     """Ask the AI to return a JSON chart specification for the given prompt.
@@ -342,7 +338,7 @@ JSON schema:
 def query_with_data(
     prompt: str,
     data_context: str,
-    model: str = "cloud:kimi-k2.5",
+    model: str = "cloud:" + DEFAULT_CLOUD_MODEL,
     api_key_id: str = "",
     temperature: float = 0.3,
 ) -> Dict[str, Any]:

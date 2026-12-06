@@ -145,7 +145,7 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
     if (TABS.some(t => t.id === norm)) onNavigate(norm as TabId)
   }, [onNavigate, onNavigateToResearch])
 
-  const [model,      setModel]     = useState('cloud:kimi-k2.5')
+  const [model,      setModel]     = useState('cloud:glm-5.3-flash')
   const [apiKeyId,  setApiKeyId]  = useState('')
   const [useLocal,  setUseLocal]  = useState(false)
   const autoSwitched = useRef(false)   // only auto-switch once; honour manual override after
@@ -382,7 +382,7 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
                           {others.map(m => <option key={m.id} value={m.id}>{m.label ?? m.name}</option>)}
                         </optgroup>
                       )}
-                      {activeModels.length === 0 && <option value="cloud:kimi-k2.5">Kimi K2.5 (default)</option>}
+                      {activeModels.length === 0 && <option value="cloud:glm-5.3-flash">GLM 5.3 Flash (default)</option>}
                     </>
                   )
                 })()

@@ -11,6 +11,7 @@
 #   ./bake.sh --dump                  # print all baked explainers as JSON
 #   ./bake.sh --list                  # list registered metric ids
 #   ./bake.sh --regen -v              # verbose — print LLM-call failure reasons
+#   ./bake.sh --regen --model cloud:glm-5.3-flash   # use Ollama Cloud (rotates ai_keys.json)
 #
 # Override the Python binary if your venv lives somewhere unexpected:
 #   DASHBOARD_PYTHON=/path/to/python ./bake.sh --regen

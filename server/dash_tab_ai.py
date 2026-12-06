@@ -3,7 +3,7 @@ def get_ai_tab_js() -> str:
 // ── AI Tab ────────────────────────────────────────────────────────────────────
 
 let _aiState = {
-    model: "cloud:kimi-k2.5",
+    model: "cloud:glm-5.3-flash",
     useLocal: false,
     localAvailable: false,
     apiKeyId: "",
@@ -142,9 +142,9 @@ function aiLoadModels() {
         .catch(() => {
             const select = document.getElementById('ai-model-select');
             if (select) {
-                select.innerHTML = '<option value="cloud:kimi-k2.5">kimi-k2.5 (default)</option>';
-                _aiState.model = 'cloud:kimi-k2.5';
-                select.value = 'cloud:kimi-k2.5';
+                select.innerHTML = '<option value="cloud:glm-5.3-flash">glm-5.3-flash (default)</option>';
+                _aiState.model = 'cloud:glm-5.3-flash';
+                select.value = 'cloud:glm-5.3-flash';
             }
         });
 }
@@ -190,9 +190,9 @@ function aiUpdateModelSelect() {
         }
         
         if (!select.innerHTML) {
-            select.innerHTML = '<option value="cloud:kimi-k2.5">kimi-k2.5 (default)</option>';
-            if (_aiState.model === 'cloud:kimi-k2.5') {
-                select.value = 'cloud:kimi-k2.5';
+            select.innerHTML = '<option value="cloud:glm-5.3-flash">glm-5.3-flash (default)</option>';
+            if (_aiState.model === 'cloud:glm-5.3-flash') {
+                select.value = 'cloud:glm-5.3-flash';
             }
         }
     }
@@ -227,7 +227,7 @@ function aiToggleLocal(forceValue = null) {
         } else if (_cloudModelsList.length > 0) {
             _aiState.model = _cloudModelsList[0].id;
         } else {
-            _aiState.model = 'cloud:kimi-k2.5';
+            _aiState.model = 'cloud:glm-5.3-flash';
         }
     }
     
@@ -1087,7 +1087,7 @@ def handle_ai_request(path: str, method: str, data: dict = None):
     elif path == '/api/ai/chart' and method == 'POST':
         from ollama_client import query_chart_spec
         prompt     = (data or {}).get('prompt', '')
-        model      = (data or {}).get('model', 'cloud:kimi-k2.5')
+        model      = (data or {}).get('model', 'cloud:glm-5.3-flash')
         api_key_id = (data or {}).get('apiKeyId', '')
 
         if not prompt:
@@ -1098,7 +1098,7 @@ def handle_ai_request(path: str, method: str, data: dict = None):
     elif path == '/api/ai/query' and method == 'POST':
         from ollama_client import query_with_data
         prompt     = (data or {}).get('prompt', '')
-        model      = (data or {}).get('model', 'cloud:kimi-k2.5')
+        model      = (data or {}).get('model', 'cloud:glm-5.3-flash')
         context    = (data or {}).get('context', '')
         api_key_id = (data or {}).get('apiKeyId', '')
 

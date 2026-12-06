@@ -47,6 +47,7 @@ def call(
     """
     try:
         from ollama_client import (
+            DEFAULT_CLOUD_MODEL,
             is_ollama_running, get_api_key_names, query_ollama, get_available_models,
         )
     except Exception:
@@ -66,7 +67,7 @@ def call(
                 model = m["id"]
                 break
     if model is None and get_api_key_names():
-        model = "cloud:kimi-k2.5"
+        model = "cloud:" + DEFAULT_CLOUD_MODEL
     if model is None:
         return None, None
 

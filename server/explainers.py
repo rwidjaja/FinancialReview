@@ -429,7 +429,8 @@ def metric_label(metric_id: str) -> Optional[str]:
 
 # ── Bake (LLM call → cache_kv) ───────────────────────────────────────────────
 
-def _call_llm_for(metric: Dict[str, str], verbose: bool = False) -> Optional[Dict[str, Any]]:
+def _call_llm_for(metric: Dict[str, str], verbose: bool = False,
+                  model: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """One Ollama call for one metric. Returns the payload or None on failure.
 
     Set verbose=True to print the exact failure reason instead of just
@@ -437,7 +438,9 @@ def _call_llm_for(metric: Dict[str, str], verbose: bool = False) -> Optional[Dic
     and you need to know WHY.
     """
     try:
-        from ollama_client import is_ollama_running, get_api_key_names, query_ollama, get_available_models
+        from ollama_client import (
+            DEFAULT_CLOUD_MODEL, is_ollama_running, get_api_key_names, query_ollama, get_available_models,
+        )
     except Exception as e:
         if verbose:
             print(f"      └─ ollama_client import failed: {e}")
@@ -447,8 +450,7 @@ def _call_llm_for(metric: Dict[str, str], verbose: bool = False) -> Optional[Dic
 
     # Prefer local Ollama; fall back to cloud if available. Same strategy as
     # briefing.narrate() — keep the user's existing config working.
-    model: Optional[str] = None
-    if is_ollama_running():
+    if model is None and is_ollama_running():
         all_models = get_available_models() or []
         local_models = [m for m in all_models if m.get("source") == "local" and m.get("id")]
         if local_models:
@@ -456,13 +458,13 @@ def _call_llm_for(metric: Dict[str, str], verbose: bool = False) -> Optional[Dic
         elif verbose:
             print(f"      └─ Ollama running but get_available_models() returned no local entries "
                   f"({len(all_models)} total)")
-    elif verbose:
+    elif model is None and verbose:
         print(f"      └─ is_ollama_running() returned False — check localhost:11434")
 
     if model is None and get_api_key_names():
-        model = "cloud:kimi-k2.5"
+        model = "cloud:" + DEFAULT_CLOUD_MODEL
         if verbose:
-            print(f"      └─ falling back to cloud:kimi-k2.5")
+            print(f"      └─ falling back to cloud:{DEFAULT_CLOUD_MODEL}")
     if model is None:
         if verbose:
             print(f"      └─ no local Ollama model AND no cloud key in ai_keys.json")
@@ -488,7 +490,8 @@ def _call_llm_for(metric: Dict[str, str], verbose: bool = False) -> Optional[Dic
 
 
 def bake_all(force: bool = False, only: Optional[List[str]] = None,
-             on_progress=None, verbose: bool = False) -> Dict[str, str]:
+             on_progress=None, verbose: bool = False,
+             model: Optional[str] = None) -> Dict[str, str]:
     """
     Generate explainers for every registered metric (or just `only`) and
     persist to cache_kv. Idempotent by default — skips metrics that already
@@ -514,7 +517,7 @@ def bake_all(force: bool = False, only: Optional[List[str]] = None,
             if on_progress:
                 on_progress(mid, "cached", cached.get("text", ""))
             continue
-        payload = _call_llm_for(m, verbose=verbose)
+        payload = _call_llm_for(m, verbose=verbose, model=model)
         if payload is None:
             result[mid] = "failed"
             if on_progress:
@@ -539,6 +542,9 @@ def _cli(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--only",   nargs="+", help="restrict to these metric ids")
     p.add_argument("--dump",   action="store_true", help="print all baked explainers as JSON and exit")
     p.add_argument("--list",   action="store_true", help="print registered metric ids and exit")
+    p.add_argument("--model", metavar="ID",
+                   help="force a model instead of auto-picking local Ollama, e.g. "
+                        "'cloud:glm-5.3-flash' (rotates through ai_keys.json) or 'qwen3.5:4b'")
     p.add_argument("--verbose","-v", action="store_true",
                    help="print the LLM-call failure reason under each failed metric")
     args = p.parse_args(argv)
@@ -566,7 +572,7 @@ def _cli(argv: Optional[List[str]] = None) -> int:
 
     print(f"Baking {len(args.only) if args.only else len(METRICS)} explainer(s)…")
     result = bake_all(force=args.force, only=args.only, on_progress=_progress,
-                      verbose=args.verbose)
+                      verbose=args.verbose, model=args.model)
     ok      = sum(1 for v in result.values() if v == "ok")
     cached  = sum(1 for v in result.values() if v == "cached")
     failed  = sum(1 for v in result.values() if v == "failed")
