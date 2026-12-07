@@ -43,5 +43,18 @@
   },
   "allowScripts": {
     "fsevents@2.3.3": true
-  }
+  },
+  "description": "A self-hosted, single-user retirement and portfolio dashboard. It reads your live Schwab accounts and turns them into the questions a retiree actually asks: *Am I on track? What needs my attention? How much tax will I owe, and should I convert to Roth this year? Where is my income coming from, and will the money last?*",
+  "main": "eslint.config.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rwidjaja/FinancialReview.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/rwidjaja/FinancialReview/issues"
+  },
+  "homepage": "https://github.com/rwidjaja/FinancialReview#readme"
 }
