@@ -26,6 +26,8 @@ import traceback
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
+import schwab_auth_flow as _saf_early  # noqa: F401  (installs schwab/authlib warning filters before any `import schwab`)
+
 # ── Debug/Verbose flags ──────────────────────────────────────────────────────────
 # _DEBUG  = True: dump full API responses (transferItems, raw JSON, etc.)
 # _VERBOSE = False: show progress logging (account mapping, symbol fetching, etc.)
@@ -251,90 +253,152 @@ def clear_caches() -> None:
 # Once the refresh token is dead, every Schwab call fails the same way until the
 # user logs in again. needs_auth short-circuits get_client() so the background
 # loops stop hammering Schwab (and the log) and the frontend can prompt for a
-# browser login via /api/schwab/reauth instead of requiring a server restart.
+# login. The server is headless, so the login happens on the user's own device:
+# start_reauth() hands out an authorization URL, the user logs in there and
+# pastes back the redirected URL, complete_reauth() exchanges it. A token
+# renewed out-of-band (CLI over SSH) is picked up by get_client() via mtime.
 _auth_state: Dict[str, Any] = {
     "needs_auth":  False,
     "reason":      None,
     "in_progress": False,
     "error":       None,
+    "auth_url":    None,
 }
 _auth_state_lock = threading.Lock()
-_REAUTH_TIMEOUT_S = 300   # matches schwab-py's default callback_timeout
+_AUTH_CTX_TTL_S = 15 * 60
+_auth_ctx = None            # schwab-py auth context from start_reauth()
+_auth_ctx_at = 0.0
+_needs_auth_since = 0.0     # time needs_auth was set (for token-mtime hot-reload)
 
 
 def _print_auth_instructions(reason: str) -> None:
     """Flag that re-auth is needed; print instructions only on the first failure."""
+    global _needs_auth_since
     with _auth_state_lock:
         already = _auth_state["needs_auth"]
         _auth_state["needs_auth"] = True
         _auth_state["reason"] = reason
+        if not already:
+            _needs_auth_since = time.time()
     if already:
         return
     print(f"[schwab] {reason}")
-    print(f"[schwab] Click 'Reconnect Schwab' in the dashboard, or run in a separate terminal:")
+    print(f"[schwab] Use 'Reconnect Schwab' in the dashboard, or over SSH run:")
     print(f"[schwab]   cd {_DIR} && python3 setup_schwab_auth.py")
     print(f"[schwab] Dashboard will operate in fallback mode (cached positions / yfinance) until then.")
+
+
+def _expire_stale_ctx_locked() -> None:
+    """Drop an abandoned login attempt older than the TTL. Caller holds _auth_state_lock."""
+    global _auth_ctx
+    if _auth_ctx is not None and time.time() - _auth_ctx_at > _AUTH_CTX_TTL_S:
+        _auth_ctx = None
+        _auth_state["in_progress"] = False
+        _auth_state["auth_url"] = None
 
 
 def auth_status() -> Dict[str, Any]:
     """Snapshot of the re-auth state for /api/schwab/auth."""
     with _auth_state_lock:
-        return dict(_auth_state)
+        _expire_stale_ctx_locked()
+        st = dict(_auth_state)
+    try:
+        import schwab_auth_flow as _saf
+        info = _saf.token_info(_token_path())
+    except Exception:
+        info = None
+    return {
+        "needs_auth":       bool(st["needs_auth"]),
+        "reason":           st["reason"],
+        "in_progress":      bool(st["in_progress"]),
+        "error":            st["error"],
+        "auth_url":         st["auth_url"],
+        "token_created_at": info["created_at"] if info else None,
+        "token_expires_at": info["expires_at"] if info else None,
+    }
 
 
 def start_reauth() -> Dict[str, Any]:
-    """Launch the browser-assisted Schwab login in the background.
+    """Create a fresh OAuth context and return status including auth_url.
 
-    Runs setup_schwab_auth.py --non-interactive as a subprocess: it opens the
-    Schwab login page in the default browser, captures the OAuth callback on
-    the redirect_uri port, and writes a fresh token file. On success the cached
-    client is reloaded from that file. Returns the auth state immediately.
+    Calling again regenerates the context (the old URL's code can't be used).
     """
-    import subprocess
-
+    global _auth_ctx, _auth_ctx_at
+    import schwab_auth_flow as _saf
+    try:
+        ctx = _saf.new_auth_context(_load_creds())
+    except Exception as e:
+        with _auth_state_lock:
+            _auth_state["error"] = f"Could not start Schwab login: {e}"
+        return auth_status()
     with _auth_state_lock:
-        if _auth_state["in_progress"]:
-            return dict(_auth_state)
+        _auth_ctx = ctx
+        _auth_ctx_at = time.time()
         _auth_state["in_progress"] = True
+        _auth_state["auth_url"] = ctx.authorization_url
         _auth_state["error"] = None
+    return auth_status()
 
-    def _run():
-        global _client
-        err = None
+
+def complete_reauth(received_url: str):
+    """Exchange the pasted redirect URL. Returns (ok, status dict)."""
+    global _client, _auth_ctx
+    import schwab_auth_flow as _saf
+    with _auth_state_lock:
+        ctx, ctx_at = _auth_ctx, _auth_ctx_at
+        if ctx is not None and time.time() - ctx_at > _AUTH_CTX_TTL_S:
+            _auth_ctx = ctx = None
+            _auth_state["auth_url"] = None
+            _auth_state["in_progress"] = False
+            expired = True
+        else:
+            expired = False
+    if ctx is None:
+        msg = ("The login link expired — start the reconnect again." if expired
+               else "Start the reconnect first.")
+        with _auth_state_lock:
+            _auth_state["error"] = msg
+        return False, auth_status()
+
+    err = None
+    with _client_lock:
         try:
-            proc = subprocess.run(
-                [sys.executable, os.path.join(_DIR, "setup_schwab_auth.py"), "--non-interactive"],
-                cwd=_DIR, capture_output=True, text=True,
-                timeout=_REAUTH_TIMEOUT_S + 30,
-            )
-            if proc.returncode != 0:
-                tail = (proc.stdout + proc.stderr).strip().splitlines()[-3:]
-                err = " ".join(tail) or f"exit code {proc.returncode}"
-        except subprocess.TimeoutExpired:
-            err = "Timed out waiting for Schwab login."
-        except Exception as e:
+            creds = _load_creds()
+            _saf.exchange_received_url(creds, ctx, received_url, _token_path())
+        except _saf.AuthFlowError as e:
             err = str(e)
-
+        except Exception as e:
+            err = f"Reconnect failed: {type(e).__name__}"
         if err is None:
-            with _client_lock:
-                _client = None
+            _client = None
             clear_caches()
             with _auth_state_lock:
                 _auth_state["needs_auth"] = False
                 _auth_state["reason"] = None
-            if get_client() is None:
-                err = "New token could not be loaded."
-            else:
-                print("[schwab] ✓ Re-authenticated — Schwab live data restored.")
-        if err is not None:
-            print(f"[schwab] ✗ Re-authentication failed: {err}")
-
+                _auth_state["in_progress"] = False
+                _auth_state["auth_url"] = None
+                _auth_state["error"] = None
+                _auth_ctx = None
+    if err is not None:
+        print(f"[schwab] ✗ Re-authentication failed: {err}")
         with _auth_state_lock:
-            _auth_state["in_progress"] = False
             _auth_state["error"] = err
+        return False, auth_status()
+    if get_client() is None:
+        err = "New token saved but could not be loaded."
+        with _auth_state_lock:
+            _auth_state["error"] = err
+        return False, auth_status()
+    print("[schwab] ✓ Re-authenticated — Schwab live data restored.")
+    return True, auth_status()
 
-    threading.Thread(target=_run, daemon=True, name="schwab-reauth").start()
-    return auth_status()
+
+def _token_renewed_externally() -> bool:
+    """True if the token file changed after needs_auth was set (cheap stat)."""
+    try:
+        return os.stat(_token_path()).st_mtime > _needs_auth_since
+    except Exception:
+        return False
 
 
 def _patch_token_expiry(token_file: str) -> None:
@@ -378,8 +442,19 @@ def get_client(force_reload: bool = False):
     if _client is not None and not force_reload:
         return _client
     if _auth_state["needs_auth"]:
-        # Dead refresh token — don't retry until a re-auth succeeds.
-        return None
+        # Dead refresh token — don't retry until a re-auth succeeds, unless the
+        # token file was rewritten since (e.g. CLI re-auth over SSH).
+        if not _token_renewed_externally():
+            return None
+        global _auth_ctx
+        with _auth_state_lock:
+            _auth_state["needs_auth"] = False
+            _auth_state["reason"] = None
+            _auth_state["in_progress"] = False
+            _auth_state["auth_url"] = None
+            _auth_state["error"] = None
+            _auth_ctx = None
+        clear_caches()
 
     with _client_lock:
         # Re-check now that we hold the lock: another thread may have just

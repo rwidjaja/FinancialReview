@@ -18,7 +18,7 @@ requests>=2.32.0          # used by ollama_client.py (Ollama AI calls)
 httpx>=0.28.1             # used by schwab-py under the hood
 
 # Schwab brokerage API
-schwab-py>=1.5.1
+schwab-py>=1.6.0,<2.0     # 2.0 changes the library interface; stay on 1.x until migrated
 
 # Market data & analytics
 yfinance>=0.2.54          # price fetching, benchmark comparisons, research tab

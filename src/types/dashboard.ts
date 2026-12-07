@@ -1135,6 +1135,12 @@ export interface SchwabAuthStatus {
   reason: string | null
   in_progress: boolean
   error: string | null
+  /** Schwab login URL to open; set while a reconnect is in progress. */
+  auth_url: string | null
+  /** Epoch seconds of the last login. */
+  token_created_at: number | null
+  /** Epoch seconds; 7 days after the login. */
+  token_expires_at: number | null
 }
 
 /** NYSE trading-day status — calendar-aware (holidays, early closes). */

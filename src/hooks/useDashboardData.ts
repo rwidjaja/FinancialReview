@@ -113,7 +113,7 @@ export function useServerStatus(enabled: boolean) {
 
 /**
  * Poll /api/schwab/auth so an expired Schwab token surfaces as a popup while
- * the app is running. Polls fast while a browser login is in flight.
+ * the app is running. Polls fast while a paste-back login is in flight.
  */
 export function useSchwabAuth() {
   const queryClient = useQueryClient()
@@ -124,15 +124,31 @@ export function useSchwabAuth() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       return res.json()
     },
-    refetchInterval: q => (q.state.data?.in_progress ? 2000 : 60_000),
+    refetchInterval: q => (q.state.data?.in_progress ? 3000 : 60_000),
     staleTime: 0,
     retry: 1,
   })
-  const reconnect = async () => {
+  /** Ask the server for a (fresh) Schwab login URL. */
+  const reconnect = async (): Promise<SchwabAuthStatus> => {
     const res = await fetch('/api/schwab/reauth', { method: 'POST' })
-    if (res.ok) queryClient.setQueryData(['schwab-auth'], await res.json())
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const status: SchwabAuthStatus = await res.json()
+    queryClient.setQueryData(['schwab-auth'], status)
+    return status
   }
-  return { ...query, reconnect }
+  /** Submit the pasted redirect URL. Resolves with the status (error set on a 400). */
+  const complete = async (receivedUrl: string): Promise<SchwabAuthStatus> => {
+    const res = await fetch('/api/schwab/reauth/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ received_url: receivedUrl }),
+    })
+    if (!res.ok && res.status !== 400) throw new Error(`HTTP ${res.status}`)
+    const status: SchwabAuthStatus = await res.json()
+    queryClient.setQueryData(['schwab-auth'], status)
+    return status
+  }
+  return { ...query, reconnect, complete }
 }
 
 /**

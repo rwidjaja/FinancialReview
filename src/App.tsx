@@ -232,9 +232,28 @@ function Dashboard() {
   usePrefetchPerformance()
   const refresh = useRefresh()
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const { data: schwabAuth, reconnect: schwabReconnect } = useSchwabAuth()
+  const { data: schwabAuth, reconnect: schwabReconnect, complete: schwabComplete } = useSchwabAuth()
   const [schwabPromptHidden, setSchwabPromptHidden] = useState(false)
   const schwabNeedsAuth = !!schwabAuth && (schwabAuth.needs_auth || schwabAuth.in_progress)
+  // Early renewal: opened by a push deep link (?schwab_reauth=1) or the header hint.
+  const [schwabEarlyOpen, setSchwabEarlyOpen] = useState(
+    () => new URLSearchParams(window.location.search).get('schwab_reauth') === '1',
+  )
+  useEffect(() => {
+    const u = new URL(window.location.href)
+    if (u.searchParams.has('schwab_reauth')) {
+      u.searchParams.delete('schwab_reauth')
+      window.history.replaceState(null, '', u.pathname + u.search + u.hash)
+    }
+  }, [])
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  const schwabHoursLeft = schwabAuth && !schwabNeedsAuth && schwabAuth.token_expires_at
+    ? (schwabAuth.token_expires_at * 1000 - nowMs) / 3_600_000 : null
+  const schwabExpiringSoon = schwabHoursLeft !== null && schwabHoursLeft > 0 && schwabHoursLeft <= 48
 
   // On-demand tabs (research, ai, simulate) must not blank during a background
   // backend refresh, but SHOULD reset when the user manually hits Refresh.
@@ -358,6 +377,7 @@ function Dashboard() {
 
   const handleSchwabConnected = useCallback(() => {
     setSchwabPromptHidden(false)
+    setSchwabEarlyOpen(false)
     void handleRefresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -368,11 +388,12 @@ function Dashboard() {
   const body = (<>
 
       {/* Schwab token expired mid-session — prompt for a browser re-login */}
-      {schwabAuth && schwabNeedsAuth && !schwabPromptHidden && (
+      {schwabAuth && ((schwabNeedsAuth && !schwabPromptHidden) || schwabEarlyOpen) && (
         <SchwabReauthModal
           status={schwabAuth}
           onReconnect={schwabReconnect}
-          onLater={() => setSchwabPromptHidden(true)}
+          onComplete={schwabComplete}
+          onLater={() => { setSchwabPromptHidden(true); setSchwabEarlyOpen(false) }}
           onConnected={handleSchwabConnected}
         />
       )}
@@ -459,7 +480,11 @@ function Dashboard() {
   const onGround = () => setGround(g => (g === 'dark' ? 'light' : 'dark'))
   const updatedTitle = data?.timestamp ? `Data updated ${data.timestamp}` : undefined
   const schwabLive = data?.schwab_status ? data.schwab_status === 'live' : undefined
-  const onSchwabReconnect = schwabNeedsAuth ? () => setSchwabPromptHidden(false) : undefined
+  const onSchwabReconnect = schwabNeedsAuth
+    ? () => setSchwabPromptHidden(false)
+    : schwabExpiringSoon ? () => setSchwabEarlyOpen(true) : undefined
+  const schwabLabel = !schwabNeedsAuth && schwabExpiringSoon && schwabHoursLeft !== null
+    ? `Schwab login expires in ${Math.max(1, Math.round(schwabHoursLeft))}h — Renew` : undefined
 
   if (phone) {
     // Re-tapping the current bar destination scrolls back to the top (native tab-bar behaviour).
@@ -478,7 +503,7 @@ function Dashboard() {
             mode={mode} onMode={setMode}
             ground={ground} onGround={onGround}
             onFind={() => openFind()}
-            schwabLive={schwabLive} onSchwabReconnect={onSchwabReconnect} updatedTitle={updatedTitle}
+            schwabLive={schwabLive} onSchwabReconnect={onSchwabReconnect} schwabLabel={schwabLabel} updatedTitle={updatedTitle}
           />
         }
       >
@@ -500,7 +525,7 @@ function Dashboard() {
           active={activeTab} onTab={handleTabChange}
           persistent={sidebarPersistent} open={!sidebarPersistent && drawerOpen} onClose={closeDrawer}
           ground={ground} onGround={onGround}
-          schwabLive={schwabLive} onSchwabReconnect={onSchwabReconnect} updatedTitle={updatedTitle}
+          schwabLive={schwabLive} onSchwabReconnect={onSchwabReconnect} schwabLabel={schwabLabel} updatedTitle={updatedTitle}
         />
       }>
         <main ref={mainRef} className="fd-tablet-main" style={{ flex: 1, minWidth: 0, overflowY: !sidebarPersistent && drawerOpen ? 'hidden' : 'auto' }}>
@@ -529,7 +554,7 @@ function Dashboard() {
         schwabLive={schwabLive}
         onRefresh={handleRefresh} isRefreshing={isRefreshing}
         onFind={() => openFind()}
-        onSchwabReconnect={onSchwabReconnect}
+        onSchwabReconnect={onSchwabReconnect} schwabLabel={schwabLabel}
       />
       {body}
       </main>

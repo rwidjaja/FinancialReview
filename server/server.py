@@ -2429,12 +2429,36 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self.wfile.write(json.dumps({'error': str(ex)}).encode())
             return
         if self.path == '/api/schwab/reauth':
-            # POST /api/schwab/reauth — open the Schwab login in the browser and
-            # capture the OAuth callback in the background. Poll
-            # GET /api/schwab/auth for completion, then POST /api/refresh.
+            # POST /api/schwab/reauth — headless login: returns auth_url for the
+            # user to open on any device. Then POST /api/schwab/reauth/complete.
             import schwab_client
             body = _json(schwab_client.start_reauth())
-            self.send_response(202)
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', len(body))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if self.path == '/api/schwab/reauth/complete':
+            # POST {"received_url": "..."} — never log the body (the code is a credential).
+            import schwab_client
+            ok, st = False, None
+            try:
+                n = int(self.headers.get('Content-Length', 0) or 0)
+                if n > 16384:
+                    raise ValueError("too large")
+                data = json.loads(self.rfile.read(n) or b'{}')
+                url = data.get('received_url') if isinstance(data, dict) else None
+                if not isinstance(url, str) or not url.strip():
+                    raise ValueError("missing received_url")
+            except Exception:
+                st = schwab_client.auth_status()
+                st['error'] = 'Invalid request: send JSON {"received_url": "<pasted URL>"}.'
+            else:
+                ok, st = schwab_client.complete_reauth(url)
+            body = _json(st)
+            self.send_response(200 if ok else 400)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', len(body))
             self.end_headers()

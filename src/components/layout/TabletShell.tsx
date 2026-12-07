@@ -24,12 +24,12 @@ const SIDEBAR_W = 264
 
 // ── Sidebar ──────────────────────────────────────────────────────────────────
 
-export function TabletSidebar({ active, onTab, persistent, open, onClose, ground, onGround, schwabLive, onSchwabReconnect, updatedTitle }: {
+export function TabletSidebar({ active, onTab, persistent, open, onClose, ground, onGround, schwabLive, onSchwabReconnect, schwabLabel, updatedTitle }: {
   active: TabId; onTab: (t: TabId) => void
   /** Landscape: always visible in the layout. Portrait: a drawer. */
   persistent: boolean; open: boolean; onClose: () => void
   ground: 'light' | 'dark'; onGround: () => void
-  schwabLive?: boolean; onSchwabReconnect?: () => void; updatedTitle?: string
+  schwabLive?: boolean; onSchwabReconnect?: () => void; schwabLabel?: string; updatedTitle?: string
 }) {
   const { clock, market } = useMarketLabel()
 
@@ -79,7 +79,7 @@ export function TabletSidebar({ active, onTab, persistent, open, onClose, ground
 
       <div style={{ borderTop: '2px solid var(--fd-rule)', display: 'flex', flexDirection: 'column', padding: '4px 0 8px' }}>
         <NavRow item={SETTINGS_ITEM} on={active === 'settings'} onPick={pick} muted />
-        {onSchwabReconnect && <SideAction label="Reconnect Schwab" alert onClick={onSchwabReconnect} />}
+        {onSchwabReconnect && <SideAction label={schwabLabel ?? 'Reconnect Schwab'} alert onClick={onSchwabReconnect} />}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '0 8px 0 20px' }}>
           <span style={{ ...mono, fontSize: 11, color: 'var(--fd-muted)', lineHeight: 1.4 }}>
             {schwabLive !== undefined && !onSchwabReconnect ? <>Schwab {schwabLive ? 'live' : 'config'}<br /></> : null}{clock}

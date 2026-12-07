@@ -123,13 +123,13 @@ function BarButton({ icon: Icon, label, on, current, onClick, expanded, ref }: {
 
 // ── More sheet ───────────────────────────────────────────────────────────────
 
-export function MoreSheet({ open, onClose, active, onTab, mode, onMode, ground, onGround, onFind, schwabLive, onSchwabReconnect, updatedTitle }: {
+export function MoreSheet({ open, onClose, active, onTab, mode, onMode, ground, onGround, onFind, schwabLive, onSchwabReconnect, schwabLabel, updatedTitle }: {
   open: boolean; onClose: (restoreFocus?: boolean) => void
   active: TabId; onTab: (t: TabId) => void
   mode: ViewMode; onMode: (m: ViewMode) => void
   ground: 'light' | 'dark'; onGround: () => void
   onFind: () => void
-  schwabLive?: boolean; onSchwabReconnect?: () => void; updatedTitle?: string
+  schwabLive?: boolean; onSchwabReconnect?: () => void; schwabLabel?: string; updatedTitle?: string
 }) {
   const { clock, market } = useMarketLabel()
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -215,7 +215,7 @@ export function MoreSheet({ open, onClose, active, onTab, mode, onMode, ground, 
               <button onClick={() => { onClose(false); onSchwabReconnect() }} className="fd-press" style={{
                 minHeight: 44, padding: '0 14px', border: '1px solid var(--fd-alert)', background: 'transparent', color: 'var(--fd-alert)',
                 ...mono, cursor: 'pointer', textAlign: 'left',
-              }}>Reconnect Schwab</button>
+              }}>{schwabLabel ?? 'Reconnect Schwab'}</button>
             )}
             <span style={{ ...mono, fontSize: 11, color: 'var(--fd-muted)', lineHeight: 1.5 }}>
               {schwabLive !== undefined && !onSchwabReconnect ? <>Schwab {schwabLive ? 'live' : 'config'} · </> : null}{clock}

@@ -492,6 +492,36 @@ def maybe_send_daily_summary(now: Optional[datetime] = None) -> bool:
     return _deliver("daily_summary", day, build_daily_summary(day), urgency="normal")
 
 
+def check_schwab_login(now: Optional[datetime] = None) -> bool:
+    """Push when the Schwab login is about to expire / has expired. Never raises.
+
+    Deduped once per token (key = kind + token creation time), not per day. A
+    push suppressed by prefs / quiet hours / no subscribers is never claimed, so
+    it is retried on a later scheduler tick.
+    """
+    try:
+        now = now or _now()
+        import schwab_client
+        st = schwab_client.auth_status()
+        created = st.get("token_created_at")
+        expires = st.get("token_expires_at")
+        if st.get("needs_auth"):
+            kind, title, body = "expired", "Schwab login expired", "Tap to reconnect Schwab."
+        elif expires is not None and expires - time.time() <= 86400:
+            kind, title, body = "expiring", "Schwab login expires soon", "Reconnect Schwab within 24 hours."
+        else:
+            return False
+        prefs = get_prefs()
+        if not _should_send(prefs, now):
+            return False
+        key = f"schwab_auth:{kind}:{int(created) if created else 0}"
+        return _deliver(key, "token", build_payload(title, body, "/?schwab_reauth=1",
+                                                    tag="schwab_auth"), urgency="high")
+    except Exception as e:
+        print(f"[push] schwab login check error: {type(e).__name__}")
+        return False
+
+
 _scheduler_started = False
 
 
@@ -507,6 +537,7 @@ def start_scheduler() -> None:
         while True:
             try:
                 maybe_send_daily_summary()
+                check_schwab_login()
                 if time.time() - last_prune > 86400:
                     _db.push_sent_prune()
                     last_prune = time.time()
