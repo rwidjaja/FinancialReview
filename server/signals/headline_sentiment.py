@@ -44,6 +44,7 @@ _SNAPSHOT_KEY = "headline_sentiment:snapshot"
 _BASELINE_KEY = "headline_sentiment:baseline_history"
 _SNAPSHOT_TTL = 600    # 10 min — avoid hammering RSS feeds
 _CLASSIFY_TTL = 3600   # 1 h  — same headline text → same label
+_CLASSIFY_BUDGET_S = 30  # max seconds per batch of LLM calls (blocks /api/data)
 
 # ── RSS feeds (public, no auth required) ─────────────────────────────────────
 
@@ -142,16 +143,19 @@ def _classify_headlines(headlines: List[Dict[str, str]]) -> List[Dict[str, Any]]
     except Exception:
         return [{**h, "label": "neutral"} for h in headlines]
 
-    # Discover model once for the whole batch
+    # Discover model once for the whole batch. Prefer Ollama Cloud: this runs
+    # inside fetch_all_data(), so a slow local CPU model blocks /api/data.
+    # Local is only the fallback when no cloud keys are configured.
     model: Optional[str] = None
-    if is_ollama_running():
+    if get_api_key_names():
+        model = "cloud:" + DEFAULT_CLOUD_MODEL
+    elif is_ollama_running():
         for m in get_available_models() or []:
             if m.get("source") == "local" and m.get("id"):
                 model = m["id"]
                 break
-    if model is None and get_api_key_names():
-        model = "cloud:" + DEFAULT_CLOUD_MODEL
 
+    deadline = time.time() + _CLASSIFY_BUDGET_S
     results: List[Dict[str, Any]] = []
     for h in headlines:
         text = h["text"]
@@ -165,6 +169,11 @@ def _classify_headlines(headlines: List[Dict[str, str]]) -> List[Dict[str, Any]]
                 continue
 
         label = "neutral"
+        if model and time.time() >= deadline:
+            # Out of time budget: label neutral without caching, so the
+            # headline is classified on a later refresh.
+            results.append({**h, "label": label})
+            continue
         if model:
             try:
                 res = query_ollama(
