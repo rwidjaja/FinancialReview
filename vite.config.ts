@@ -18,6 +18,8 @@ export default defineConfig({
   server: {
     port: 3000,
     host: '0.0.0.0',
+    // Tailscale Serve (HTTPS) proxies under the MagicDNS name
+    allowedHosts: ['.ts.net'],
     proxy: {
       '/api': {
         target: 'http://localhost:8501',
