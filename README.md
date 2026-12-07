@@ -19,6 +19,7 @@ FinancialReview is the AtScale-design rebuild of **FinancialDashboard** (V3). Th
 - [4. Get the Schwab token](#4-get-the-schwab-token)
 - [5. Map your Schwab accounts](#5-map-your-schwab-accounts)
 - [6. Run it](#6-run-it)
+- [Install on iPad / Android](#install-on-ipad--android)
 - [Using the app: Simple vs Advanced](#using-the-app-simple-vs-advanced)
 - [Optional extras](#optional-extras)
 - [Configuration file reference](#configuration-file-reference)
@@ -252,6 +253,18 @@ npm run dev                           # UI on :3000
 ```
 
 Health check: <http://localhost:8501/api/health>
+
+---
+
+## Install on iPad / Android
+
+The dashboard is an installable PWA (home-screen app, no browser chrome). Installing requires HTTPS, so open it through the Tailscale Serve URL (`https://<host>.ts.net`, e.g. `https://oldmbp.tail13529e.ts.net`), not `http://<ip>:3000`.
+
+1. On the server, run the production build (faster than the dev server on mobile): `./start.sh --prod`
+2. **iPad / iPhone (Safari):** open the `https://<host>.ts.net` URL, tap Share, then **Add to Home Screen**.
+3. **Android (Chrome):** open the same URL, tap the menu (three dots), then **Install app** (or **Add to Home screen**).
+
+The service worker caches only the app shell. `/api/*` responses (live brokerage data) are never cached. After redeploying, the installed app updates itself on the next launch.
 
 ---
 

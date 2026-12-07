@@ -10,10 +10,12 @@ SERVER="$ROOT/server"
 # ── Parse flags ───────────────────────────────────────────────────────────────
 DEBUG=0
 VERBOSE=0
+PROD=0
 for arg in "$@"; do
   case "$arg" in
     --debug)   DEBUG=1 ;;
     --verbose) VERBOSE=1 ;;
+    --prod)    PROD=1 ;;
   esac
 done
 if [ "$DEBUG" = "1" ]; then
@@ -230,14 +232,31 @@ API_PID=$!
 
 sleep 2
 
-echo "Starting React dev server on :3000  (log: $UI_LOG)..."
 # vite timestamps its own proxy errors, so this one just needs to land on disk.
-cd "$ROOT" && npm run dev > >(tee -a "$UI_LOG") 2>&1 &
-UI_PID=$!
+if [ "$PROD" = "1" ]; then
+  echo "Building production bundle..."
+  cd "$ROOT" && npm run build 2>&1 | tee -a "$UI_LOG"
+  if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+    echo "  ✗ Build failed - stopping API server"
+    kill $API_PID 2>/dev/null
+    exit 1
+  fi
+  echo "Starting production server (vite preview) on :3000  (log: $UI_LOG)..."
+  cd "$ROOT" && npm run preview -- --port 3000 --host 0.0.0.0 --strictPort > >(tee -a "$UI_LOG") 2>&1 &
+  UI_PID=$!
+else
+  echo "Starting React dev server on :3000  (log: $UI_LOG)..."
+  cd "$ROOT" && npm run dev > >(tee -a "$UI_LOG") 2>&1 &
+  UI_PID=$!
+fi
 
 echo ""
 echo "┌─────────────────────────────────────────────────────┐"
-echo "│  Dashboard running:                                 │"
+if [ "$PROD" = "1" ]; then
+  echo "│  Dashboard running (production build):              │"
+else
+  echo "│  Dashboard running:                                 │"
+fi
 echo "│    API:  http://localhost:8501                      │"
 echo "│    UI:   http://localhost:3000                      │"
 echo "│    Health: http://localhost:8501/api/health         │"
