@@ -170,7 +170,7 @@ export function TabletTopBar({ active, showMenu, onMenu, mode, onMode, onFind, o
   )
 }
 
-function IconButton({ icon: Icon, label, onClick, disabled, spin, bordered, ref }: {
+export function IconButton({ icon: Icon, label, onClick, disabled, spin, bordered, ref }: {
   icon: LucideIcon; label: string; onClick: () => void; disabled?: boolean; spin?: boolean; bordered?: boolean; ref?: Ref<HTMLButtonElement>
 }) {
   return (

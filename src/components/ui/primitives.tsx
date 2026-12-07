@@ -216,7 +216,7 @@ export function StatusTag({ status, children }: { status: Status; children: Reac
 export function SectionTitle({ title, meta, index, level = 2 }: { title: string; meta?: ReactNode; index?: string; level?: 2 | 3 }) {
   const H = level === 2 ? 'h2' : 'h3'
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16 }}>
+    <div className="fd-sectitle" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
         {index && <span style={{ ...mono, color: 'var(--fd-accent)' }}>{index}</span>}
         <H style={{ fontSize: level === 2 ? 24 : 18, fontWeight: 500, letterSpacing: '-0.005em', margin: 0 }}>{title}</H>

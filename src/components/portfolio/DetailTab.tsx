@@ -194,7 +194,7 @@ export function DetailTab({ data }: Props) {
 
       {/* Account strip */}
       <WsSection id="pf_accounts" value={String(sleeveHoldings.length)} status="info">
-      <section style={{ display: 'grid', gridTemplateColumns: `repeat(${sleeveHoldings.length || 1}, minmax(0,1fr))`, borderTop: '1px solid var(--fd-hairline)', borderBottom: '1px solid var(--fd-hairline)' }}>
+      <section className="fd-acct-strip" style={{ display: 'grid', gridTemplateColumns: `repeat(${sleeveHoldings.length || 1}, minmax(0,1fr))`, borderTop: '1px solid var(--fd-hairline)', borderBottom: '1px solid var(--fd-hairline)' }}>
         {sleeveHoldings.map((a, i) => {
           const share = totalValue > 0 ? (a.totalValue / totalValue) * 100 : 0
           return (
@@ -220,8 +220,8 @@ export function DetailTab({ data }: Props) {
             <WsSection id="pf_holdings" value={String(holdings.length)} status={outOfBand > 0 ? 'watch' : 'ok'}>
             <Section title="Holdings" meta="Sorted by weight · all accounts">
               {/* fd-hscroll: on iPad the grid scrolls sideways instead of widening the page */}
-              <div className="fd-hscroll">
-                <div style={{ display: 'grid', gridTemplateColumns: HOLD_COLS, gap: 12, padding: '10px 0', borderTop: '2px solid var(--fd-rule)', borderBottom: '1px solid var(--fd-hairline)', ...mono, ...muted }}>
+              <div className="fd-hscroll fd-holdings">
+                <div className="fd-hold-head" style={{ display: 'grid', gridTemplateColumns: HOLD_COLS, gap: 12, padding: '10px 0', borderTop: '2px solid var(--fd-rule)', borderBottom: '1px solid var(--fd-hairline)', ...mono, ...muted }}>
                   <span>Symbol</span><span>Weight</span><span style={{ textAlign: 'right' }}>Value</span><span style={{ textAlign: 'right' }}>Today</span>
                   <span style={{ textAlign: 'right' }}>P&amp;L</span><span style={{ textAlign: 'right' }}>Yield</span><span>Fund health</span>
                 </div>
@@ -233,7 +233,7 @@ export function DetailTab({ data }: Props) {
                   const yld = h.value > 0 && h.annualInc > 0 ? (h.annualInc / h.value) * 100 : null
                   const isCash = data.accounts.some(a => a.positions.some(p => p.symbol === h.symbol && p.is_money_market))
                   return (
-                    <div key={h.symbol} className="fd-row" style={{ display: 'grid', gridTemplateColumns: HOLD_COLS, gap: 12, alignItems: 'center', padding: '12px 0', borderBottom: '1px solid var(--fd-hairline)' }}>
+                    <div key={h.symbol} className="fd-row fd-hold-row" style={{ display: 'grid', gridTemplateColumns: HOLD_COLS, gap: 12, alignItems: 'center', padding: '12px 0', borderBottom: '1px solid var(--fd-hairline)' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 500 }}>{h.symbol}</span>
                         <span style={{ fontSize: 12, ...muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.accts.join(' · ')}</span>

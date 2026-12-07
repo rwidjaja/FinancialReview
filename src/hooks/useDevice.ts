@@ -17,8 +17,8 @@
  * untouched. main.tsx calls it once before the first render (no flash) and the
  * hook keeps it current on rotation / Split View resizes.
  *
- * Phone (kind === 'phone') currently renders the desktop layout; the phone
- * layout is a later, separate step that will branch on this same hook.
+ * Phone (kind === 'phone') renders PhoneShell (bottom tab bar + compact top
+ * bar); its CSS is scoped under html[data-device="phone"] in index.css.
  */
 import { useEffect, useState } from 'react'
 
@@ -97,4 +97,55 @@ export function useMediaQuery(q: string): boolean {
     return () => list.removeEventListener('change', on)
   }, [q])
   return m
+}
+
+const isEditable = (el: Element | null) =>
+  !!el && (el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable ||
+    (el.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|file|color)$/i.test((el as HTMLInputElement).type)))
+
+/**
+ * Phone only: tracks the on-screen keyboard through the VisualViewport API.
+ * iOS (and Chrome ≥108) overlay the keyboard on the layout viewport instead of
+ * resizing it, so a full-height app would put its bottom edge behind the
+ * keyboard. While a text field is focused and the visual viewport is clearly
+ * shorter than the layout viewport, this publishes
+ *   --fd-vvh   visual viewport height (px)
+ *   --fd-vvtop how far the browser has panned the page down (px)
+ * on <html> for the phone root to size itself to, and returns true so the
+ * shell can hide its bottom bar. Pinch-zoom (scale > 1) is ignored.
+ */
+export function useKeyboardViewport(enabled: boolean): boolean {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const vv = window.visualViewport
+    const root = document.documentElement
+    const clear = () => { root.style.removeProperty('--fd-vvh'); root.style.removeProperty('--fd-vvtop') }
+    if (!enabled || !vv) { clear(); return }
+    let raf = 0
+    const update = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        const kb = vv.scale < 1.01 && isEditable(document.activeElement) && window.innerHeight - vv.height > 120
+        if (kb) {
+          root.style.setProperty('--fd-vvh', `${Math.round(vv.height)}px`)
+          root.style.setProperty('--fd-vvtop', `${Math.max(0, Math.round(vv.offsetTop))}px`)
+        } else clear()
+        setOpen(kb)
+      })
+    }
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    document.addEventListener('focusin', update)
+    document.addEventListener('focusout', update)
+    update()
+    return () => {
+      cancelAnimationFrame(raf)
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+      document.removeEventListener('focusin', update)
+      document.removeEventListener('focusout', update)
+      clear()
+    }
+  }, [enabled])
+  return enabled && open
 }

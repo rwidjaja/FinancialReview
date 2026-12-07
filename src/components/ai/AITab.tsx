@@ -10,6 +10,7 @@ import { buildTextContext, SUGGESTION_GROUPS } from './buildContext'
 import { useGlobalViewMode } from '../ui/ModeToggle'
 import { StatTile } from '../ui/StatTile'
 import { TABS, type TabId } from '../layout/AppHeader'
+import { useDevice } from '../../hooks/useDevice'
 
 const G = 'var(--green)'
 const R = 'var(--red)'
@@ -125,6 +126,9 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
   // Persisted to localStorage so the user's preference survives reloads.
   // Global Simple/Advanced (header toggle). Simple = briefing; Advanced = briefing + chat.
   const [mode] = useGlobalViewMode()
+  // Phone: the bar's AI destination is the chat, so it shows in Simple too,
+  // in a single-column layout with the input pinned above the keyboard.
+  const phone = useDevice().kind === 'phone'
 
   // Chip click → navigate.
   //  - Symbol-bearing chip (e.g. "SMH concentration"): jump to Research with
@@ -221,7 +225,11 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
     },
   })
 
-  useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
+  useEffect(() => {
+    // Phone: the chat flows in the page, so don't jump past the briefing on mount.
+    if (phone && messages.length === 0) return
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', ...(phone ? { block: 'nearest' as const } : null) })
+  }, [messages, phone])
 
   const send = useCallback((prompt: string) => {
     if (!prompt.trim() || isPending) return
@@ -232,6 +240,145 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
   }, [isPending, model, apiKeyId, data, doQuery])
 
   const activeModels = useLocal ? localModels : cloudModels
+
+  // Chat pieces shared by the desktop/iPad layout and the phone layout.
+  const chatControls = (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px',
+      background: 'var(--surface)', borderBottom: '1px solid var(--border2)',
+      flexShrink: 0, flexWrap: 'wrap',
+    }}>
+      {/* Title */}
+      <span style={{ fontSize: 12, fontWeight: 500, color: M, letterSpacing: '0.8px', marginRight: 4 }}>◈ AI PORTFOLIO ANALYST</span>
+
+      {/* Local/Cloud toggle — mirrors V1 checkbox: auto-checked when Ollama available */}
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: ollamaUp ? 'pointer' : 'not-allowed', flexShrink: 0, userSelect: 'none' }}
+        title={ollamaUp ? 'Toggle between local Ollama and cloud API' : 'Ollama is not running — start Ollama to enable local mode'}>
+        <input
+          type="checkbox"
+          checked={useLocal}
+          disabled={!ollamaUp}
+          onChange={e => {
+            autoSwitched.current = true   // user explicitly toggled — stop auto-switching
+            setUseLocal(e.target.checked)
+          }}
+          style={{ width: 14, height: 14, accentColor: A, cursor: ollamaUp ? 'pointer' : 'not-allowed' }}
+        />
+        <span style={{ fontSize: 12, fontWeight: 500, color: useLocal ? A : M, fontFamily: 'var(--font-mono)' }}>
+          USE LOCAL OLLAMA
+        </span>
+      </label>
+
+      {/* Ollama status dot */}
+      <span style={{ fontSize: 12, color: ollamaUp ? G : R, flexShrink: 0 }}>
+        <span className={ollamaUp ? 'anim-blink' : ''}>●</span>
+        {' '}{ollamaUp
+          ? (localModels.length > 0 ? `ONLINE — ${localModels.length} model${localModels.length > 1 ? 's' : ''}` : 'ONLINE — no models pulled')
+          : 'OFFLINE — using cloud API'}
+      </span>
+
+      <div style={{ width: 1, height: 18, background: 'var(--border2)', flexShrink: 0 }} />
+
+      {/* Model selector */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+        <span style={{ fontSize: 12, color: M, fontWeight: 500 }}>MODEL:</span>
+        <select value={model} onChange={e => setModel(e.target.value)}
+          style={{ background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--fd-hairline)', fontFamily: 'var(--font-mono)', fontSize: 12, padding: '2px 4px', cursor: 'pointer', maxWidth: 200 }}>
+          {useLocal
+            ? localModels.map(m => (
+                <option key={m.id} value={m.id}>
+                  {m.name}{m.size ? ` (${(m.size / 1e9).toFixed(1)}GB)` : ''}
+                </option>
+              ))
+            : (() => {
+                const rec    = cloudModels.filter(m => m.recommended)
+                const others = cloudModels.filter(m => !m.recommended)
+                return (
+                  <>
+                    {rec.length > 0 && (
+                      <optgroup label=" Recommended">
+                        {rec.map(m => <option key={m.id} value={m.id}>{m.label ?? m.name}</option>)}
+                      </optgroup>
+                    )}
+                    {others.length > 0 && (
+                      <optgroup label=" All Cloud">
+                        {others.map(m => <option key={m.id} value={m.id}>{m.label ?? m.name}</option>)}
+                      </optgroup>
+                    )}
+                    {activeModels.length === 0 && <option value="cloud:glm-5.3-flash">GLM 5.3 Flash (default)</option>}
+                  </>
+                )
+              })()
+          }
+        </select>
+      </div>
+
+      {/* API Key selector */}
+      {!useLocal && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+          <span style={{ fontSize: 12, color: M, fontWeight: 500 }}>API KEY:</span>
+          <select value={apiKeyId} onChange={e => setApiKeyId(e.target.value)}
+            style={{ background: 'var(--bg)', color: keys.length ? 'var(--text)' : R, border: `1px solid ${keys.length ? 'var(--border2)' : R}`, fontFamily: 'var(--font-mono)', fontSize: 12, padding: '2px 4px', cursor: 'pointer', maxWidth: 140 }}>
+            {keys.length === 0
+              ? <option value=""> No keys in ai_keys.json</option>
+              : keys.map(k => <option key={k} value={k}>{k}</option>)
+            }
+          </select>
+        </div>
+      )}
+
+      <div style={{ flex: 1 }} />
+
+      {/* Usage stats */}
+      <div style={{ display: 'flex', gap: 8, fontSize: 12, color: M }}>
+        <span>REQS: <span style={{ color: A, fontWeight: 500 }}>{reqCount}</span></span>
+        <span>PROMPT: <span style={{ color: A, fontWeight: 500 }}>{totalPT.toLocaleString()}tk</span></span>
+        <span>COMPLETION: <span style={{ color: A, fontWeight: 500 }}>{totalCT.toLocaleString()}tk</span></span>
+      </div>
+    </div>
+  )
+  const chatMessages = (<>
+    {messages.map((msg, i) => (
+      <div key={i} style={{ display: 'flex', flexDirection: msg.role === 'user' ? 'row-reverse' : 'row', gap: 8, alignItems: 'flex-start' }}>
+        {/* Avatar */}
+        <div style={{
+          fontSize: 12, fontWeight: 500, color: msg.role === 'user' ? A : M,
+          fontFamily: 'var(--font-mono)', minWidth: 24, marginTop: 4,
+          textAlign: msg.role === 'user' ? 'right' : 'left',
+        }}>
+          {msg.role === 'user' ? 'YOU' : 'AI'}
+        </div>
+
+        {/* Bubble */}
+        <div style={{ maxWidth: '82%', display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div style={{
+            padding: '14px 18px', borderRadius: 12,
+            background: msg.role === 'user' ? 'var(--as-cobalt)' : 'var(--fd-card)',
+            color: msg.role === 'user' ? 'var(--as-warm-white)' : msg.error ? 'var(--fd-negative)' : 'var(--fd-ink)',
+            fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+          }}>
+            {msg.content}
+          </div>
+          {/* Meta line */}
+          <div style={{ display: 'flex', gap: 8, fontSize: 12, color: 'var(--text3)', paddingLeft: msg.role === 'user' ? 0 : 4 }}>
+            <span>{new Date(msg.timestamp).toLocaleTimeString()}</span>
+            {msg.tokens_used != null && <span>{msg.tokens_used.toLocaleString()} tokens</span>}
+            {msg.model && <span style={{ color: 'var(--text3)' }}>{msg.model.replace('cloud:', '')}</span>}
+          </div>
+        </div>
+      </div>
+    ))}
+
+    {isPending && (
+      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+        <div style={{ fontSize: 12, color: M, fontFamily: 'var(--font-mono)', minWidth: 24, marginTop: 4 }}>AI</div>
+        <div style={{ padding: '14px 18px', background: 'var(--fd-card)', borderRadius: 12 }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--fd-muted)' }}>Analysing your portfolio…</span>
+        </div>
+      </div>
+    )}
+    <div ref={chatEndRef} />
+  </>)
 
   return (
     <div style={{ paddingBottom: 64, display: 'flex', flexDirection: 'column' }}>
@@ -312,7 +459,19 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
         )
       })()}
 
-      {mode === 'advanced' && (
+      {/* Phone: single-column chat (shown in Simple too) — see PhoneChat below. */}
+      {phone && (
+        <WsSection id="ai_chat" value={messages.length > 0 ? `${messages.length} messages` : undefined} status="info">
+          <PhoneChat
+            controls={chatControls} messages={chatMessages} empty={messages.length === 0}
+            smart={smartData?.suggestions ?? []} onSend={send} isPending={isPending} hasKeys={keys.length > 0}
+            input={input} setInput={setInput} onClear={messages.length > 0 ? () => setMessages([]) : undefined}
+            modelLabel={(activeModels.find(m => m.id === model)?.label ?? activeModels.find(m => m.id === model)?.name ?? model).replace('cloud:', '')}
+          />
+        </WsSection>
+      )}
+
+      {mode === 'advanced' && !phone && (
       <WsSection id="ai_chat" value={messages.length > 0 ? `${messages.length} messages` : undefined} status="info">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingTop: 56, paddingBottom: 16 }}>
           <h2 style={{ fontSize: 24, fontWeight: 500, letterSpacing: '-0.005em', margin: 0 }}>Ask the portfolio</h2>
@@ -320,99 +479,7 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
         </div>
 
       {/* ── Top control bar (Advanced/chat only — Simple is briefing-only) ── */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px',
-        background: 'var(--surface)', borderBottom: '1px solid var(--border2)',
-        flexShrink: 0, flexWrap: 'wrap',
-      }}>
-        {/* Title */}
-        <span style={{ fontSize: 12, fontWeight: 500, color: M, letterSpacing: '0.8px', marginRight: 4 }}>◈ AI PORTFOLIO ANALYST</span>
-
-        {/* Local/Cloud toggle — mirrors V1 checkbox: auto-checked when Ollama available */}
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: ollamaUp ? 'pointer' : 'not-allowed', flexShrink: 0, userSelect: 'none' }}
-          title={ollamaUp ? 'Toggle between local Ollama and cloud API' : 'Ollama is not running — start Ollama to enable local mode'}>
-          <input
-            type="checkbox"
-            checked={useLocal}
-            disabled={!ollamaUp}
-            onChange={e => {
-              autoSwitched.current = true   // user explicitly toggled — stop auto-switching
-              setUseLocal(e.target.checked)
-            }}
-            style={{ width: 14, height: 14, accentColor: A, cursor: ollamaUp ? 'pointer' : 'not-allowed' }}
-          />
-          <span style={{ fontSize: 12, fontWeight: 500, color: useLocal ? A : M, fontFamily: 'var(--font-mono)' }}>
-            USE LOCAL OLLAMA
-          </span>
-        </label>
-
-        {/* Ollama status dot */}
-        <span style={{ fontSize: 12, color: ollamaUp ? G : R, flexShrink: 0 }}>
-          <span className={ollamaUp ? 'anim-blink' : ''}>●</span>
-          {' '}{ollamaUp
-            ? (localModels.length > 0 ? `ONLINE — ${localModels.length} model${localModels.length > 1 ? 's' : ''}` : 'ONLINE — no models pulled')
-            : 'OFFLINE — using cloud API'}
-        </span>
-
-        <div style={{ width: 1, height: 18, background: 'var(--border2)', flexShrink: 0 }} />
-
-        {/* Model selector */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-          <span style={{ fontSize: 12, color: M, fontWeight: 500 }}>MODEL:</span>
-          <select value={model} onChange={e => setModel(e.target.value)}
-            style={{ background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--fd-hairline)', fontFamily: 'var(--font-mono)', fontSize: 12, padding: '2px 4px', cursor: 'pointer', maxWidth: 200 }}>
-            {useLocal
-              ? localModels.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}{m.size ? ` (${(m.size / 1e9).toFixed(1)}GB)` : ''}
-                  </option>
-                ))
-              : (() => {
-                  const rec    = cloudModels.filter(m => m.recommended)
-                  const others = cloudModels.filter(m => !m.recommended)
-                  return (
-                    <>
-                      {rec.length > 0 && (
-                        <optgroup label=" Recommended">
-                          {rec.map(m => <option key={m.id} value={m.id}>{m.label ?? m.name}</option>)}
-                        </optgroup>
-                      )}
-                      {others.length > 0 && (
-                        <optgroup label=" All Cloud">
-                          {others.map(m => <option key={m.id} value={m.id}>{m.label ?? m.name}</option>)}
-                        </optgroup>
-                      )}
-                      {activeModels.length === 0 && <option value="cloud:glm-5.3-flash">GLM 5.3 Flash (default)</option>}
-                    </>
-                  )
-                })()
-            }
-          </select>
-        </div>
-
-        {/* API Key selector */}
-        {!useLocal && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-            <span style={{ fontSize: 12, color: M, fontWeight: 500 }}>API KEY:</span>
-            <select value={apiKeyId} onChange={e => setApiKeyId(e.target.value)}
-              style={{ background: 'var(--bg)', color: keys.length ? 'var(--text)' : R, border: `1px solid ${keys.length ? 'var(--border2)' : R}`, fontFamily: 'var(--font-mono)', fontSize: 12, padding: '2px 4px', cursor: 'pointer', maxWidth: 140 }}>
-              {keys.length === 0
-                ? <option value=""> No keys in ai_keys.json</option>
-                : keys.map(k => <option key={k} value={k}>{k}</option>)
-              }
-            </select>
-          </div>
-        )}
-
-        <div style={{ flex: 1 }} />
-
-        {/* Usage stats */}
-        <div style={{ display: 'flex', gap: 8, fontSize: 12, color: M }}>
-          <span>REQS: <span style={{ color: A, fontWeight: 500 }}>{reqCount}</span></span>
-          <span>PROMPT: <span style={{ color: A, fontWeight: 500 }}>{totalPT.toLocaleString()}tk</span></span>
-          <span>COMPLETION: <span style={{ color: A, fontWeight: 500 }}>{totalCT.toLocaleString()}tk</span></span>
-        </div>
-      </div>
+      {chatControls}
 
       {/* ── Advanced mode = the natural-language Q&A surface (chat + sidebar) */}
       <div style={{ height: '72vh', display: 'flex', gap: 0, overflow: 'hidden', borderTop: '2px solid var(--fd-rule)', borderBottom: '1px solid var(--fd-hairline)' }}>
@@ -538,46 +605,7 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
               </div>
             )}
 
-            {messages.map((msg, i) => (
-              <div key={i} style={{ display: 'flex', flexDirection: msg.role === 'user' ? 'row-reverse' : 'row', gap: 8, alignItems: 'flex-start' }}>
-                {/* Avatar */}
-                <div style={{
-                  fontSize: 12, fontWeight: 500, color: msg.role === 'user' ? A : M,
-                  fontFamily: 'var(--font-mono)', minWidth: 24, marginTop: 4,
-                  textAlign: msg.role === 'user' ? 'right' : 'left',
-                }}>
-                  {msg.role === 'user' ? 'YOU' : 'AI'}
-                </div>
-
-                {/* Bubble */}
-                <div style={{ maxWidth: '82%', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <div style={{
-                    padding: '14px 18px', borderRadius: 12,
-                    background: msg.role === 'user' ? 'var(--as-cobalt)' : 'var(--fd-card)',
-                    color: msg.role === 'user' ? 'var(--as-warm-white)' : msg.error ? 'var(--fd-negative)' : 'var(--fd-ink)',
-                    fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-                  }}>
-                    {msg.content}
-                  </div>
-                  {/* Meta line */}
-                  <div style={{ display: 'flex', gap: 8, fontSize: 12, color: 'var(--text3)', paddingLeft: msg.role === 'user' ? 0 : 4 }}>
-                    <span>{new Date(msg.timestamp).toLocaleTimeString()}</span>
-                    {msg.tokens_used != null && <span>{msg.tokens_used.toLocaleString()} tokens</span>}
-                    {msg.model && <span style={{ color: 'var(--text3)' }}>{msg.model.replace('cloud:', '')}</span>}
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            {isPending && (
-              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                <div style={{ fontSize: 12, color: M, fontFamily: 'var(--font-mono)', minWidth: 24, marginTop: 4 }}>AI</div>
-                <div style={{ padding: '14px 18px', background: 'var(--fd-card)', borderRadius: 12 }}>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--fd-muted)' }}>Analysing your portfolio…</span>
-                </div>
-              </div>
-            )}
-            <div ref={chatEndRef} />
+            {chatMessages}
           </div>
 
           {/* Input bar */}
@@ -621,5 +649,94 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
       )}
 
     </div>
+  )
+}
+
+// ── Phone chat ────────────────────────────────────────────────────────────────
+// One column: header, model/key settings folded into a disclosure, messages in
+// the page flow (no nested scroller), and the input bar sticky at the bottom of
+// the scroller, so it sits right above the tab bar — or, while typing, right
+// above the keyboard (the phone shell hides its bar and shrinks to the visual
+// viewport). Suggestions are a horizontal chip row. 16px text: no iOS zoom.
+function PhoneChat({ controls, messages, empty, smart, onSend, isPending, hasKeys, input, setInput, onClear, modelLabel }: {
+  controls: React.ReactNode; messages: React.ReactNode; empty: boolean
+  smart: { label: string; prompt: string; group?: string }[]
+  onSend: (prompt: string) => void; isPending: boolean; hasKeys: boolean
+  input: string; setInput: (s: string) => void; onClear?: () => void; modelLabel: string
+}) {
+  const chips = [
+    ...smart.map(s => ({ label: s.label, prompt: s.prompt, strong: s.group === 'signal' })),
+    ...SUGGESTION_GROUPS.flatMap(g => g.items.map(i => ({ label: i.label, prompt: i.prompt, strong: false }))),
+  ].filter((c, i, a) => a.findIndex(x => x.label === c.label) === i)
+  const mono = { fontFamily: 'var(--font-mono)', fontSize: 12, letterSpacing: '0.03em', textTransform: 'uppercase' } as const
+  return (
+    <section className="fd-ai-phone" style={{ display: 'flex', flexDirection: 'column', paddingTop: 32 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingBottom: 12, borderBottom: '2px solid var(--fd-rule)' }}>
+        <h2 style={{ fontSize: 24, fontWeight: 500, letterSpacing: '-0.005em', margin: 0 }}>Ask the portfolio</h2>
+        <span style={{ ...mono, color: 'var(--fd-muted)' }}>Full portfolio context is attached</span>
+      </div>
+      <details className="fd-ai-settings" style={{ borderBottom: '1px solid var(--fd-hairline)' }}>
+        <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, cursor: 'pointer', listStyle: 'none' }}>
+          <span style={{ ...mono, color: 'var(--fd-muted)' }}>Model</span>
+          <span style={{ fontSize: 14, minWidth: 0, flex: 1, textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modelLabel}</span>
+          <span aria-hidden style={{ ...mono, color: 'var(--fd-muted)' }}>▾</span>
+        </summary>
+        <div style={{ paddingBottom: 12 }}>{controls}</div>
+      </details>
+
+      {empty ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '28px 0 20px' }}>
+          <div style={{ fontFamily: 'var(--font-display)', fontSize: 36, lineHeight: 1, color: 'var(--fd-ink)' }}>Ask <em>anything</em>.</div>
+          <div style={{ fontSize: 15, lineHeight: 1.5, color: 'var(--fd-muted)' }}>
+            Positions, income, tax and spending are included with every question. Tap a suggestion or type below.
+          </div>
+          {!hasKeys && (
+            <div style={{ padding: '10px 14px', background: 'var(--fd-card)', fontSize: 13, color: 'var(--fd-negative)' }}>
+              No API keys found. Add your key to <code>server/ai_keys.json</code> and restart the server.
+            </div>
+          )}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 0' }}>{messages}</div>
+      )}
+
+      <div className="fd-ai-inputbar" data-no-ptr style={{
+        position: 'sticky', bottom: 0, zIndex: 5, background: 'var(--fd-page)', borderTop: '1px solid var(--fd-hairline)',
+        margin: '0 calc(-1 * var(--fd-gutter, 16px))', padding: '8px var(--fd-gutter, 16px) 10px', display: 'flex', flexDirection: 'column', gap: 8,
+      }}>
+        <div className="fd-noscroll" role="group" aria-label="Suggestions" style={{ display: 'flex', gap: 8, overflowX: 'auto', overscrollBehaviorX: 'contain', margin: '0 calc(-1 * var(--fd-gutter, 16px))', padding: '0 var(--fd-gutter, 16px)' }}>
+          {chips.map(c => (
+            <button key={c.label} onClick={() => onSend(c.prompt)} disabled={isPending} className="fd-press" style={{
+              flexShrink: 0, minHeight: 36, padding: '0 14px', borderRadius: 18, border: '1px solid var(--fd-hairline)', background: 'transparent',
+              color: c.strong ? 'var(--fd-accent)' : 'var(--fd-ink)', fontSize: 14, fontWeight: c.strong ? 500 : 400, whiteSpace: 'nowrap', cursor: 'pointer',
+            }}>{c.label}</button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <textarea
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSend(input) } }}
+            placeholder="Ask about your portfolio…"
+            aria-label="Ask about your portfolio"
+            enterKeyHint="send"
+            disabled={isPending}
+            rows={1}
+            style={{
+              flex: 1, minWidth: 0, resize: 'none', background: 'var(--fd-card)', border: '1px solid transparent', borderRadius: 0,
+              color: 'var(--fd-ink)', fontFamily: 'var(--font-sans)', fontSize: 16, lineHeight: 1.4,
+              padding: '11px 14px', minHeight: 46, maxHeight: 140, fieldSizing: 'content',
+            } as React.CSSProperties}
+          />
+          <button onClick={() => onSend(input)} disabled={isPending || !input.trim()} style={{
+            minHeight: 46, minWidth: 64, padding: '0 16px', background: 'var(--as-cobalt)', color: 'var(--as-warm-white)', border: 'none',
+            ...mono, fontWeight: 500, cursor: 'pointer', opacity: isPending || !input.trim() ? 0.4 : 1, flexShrink: 0,
+          }}>{isPending ? '…' : 'Ask'}</button>
+        </div>
+        {onClear && (
+          <button onClick={onClear} style={{ alignSelf: 'flex-start', minHeight: 32, padding: '0 10px', background: 'transparent', border: '1px solid var(--fd-hairline)', color: 'var(--fd-muted)', ...mono, cursor: 'pointer' }}>Clear chat</button>
+        )}
+      </div>
+    </section>
   )
 }

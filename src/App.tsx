@@ -8,7 +8,8 @@ import { AdvancedWorkspace } from './components/workspace/AdvancedWorkspace'
 import { FindPalette } from './components/workspace/FindPalette'
 import type { AdvLayout } from './components/workspace/context'
 import { TabletSidebar, TabletTopBar, PullIndicator, TabletFrame } from './components/layout/TabletShell'
-import { useDevice } from './hooks/useDevice'
+import { PhoneFrame, PhoneTopBar, PhoneTabBar, MoreSheet } from './components/layout/PhoneShell'
+import { useDevice, useKeyboardViewport } from './hooks/useDevice'
 import { usePullToRefresh } from './hooks/usePullToRefresh'
 
 // Tab components are lazy-loaded so each tab becomes its own chunk instead of
@@ -158,6 +159,20 @@ function Dashboard() {
   const sidebarPersistent = tablet && device.landscape && device.width >= 960
   const [drawerOpen, setDrawerOpen] = useState(false)
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+
+  // Phone (touch, <700px): bottom tab bar + "More" sheet. See PhoneShell.tsx.
+  const phone = device.kind === 'phone'
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreBtnRef = useRef<HTMLButtonElement>(null)
+  // Focus returns to the More button only when the sheet is dismissed
+  // (Escape / Close / scrim), not after it navigated somewhere.
+  const closeMore = useCallback((restoreFocus = true) => {
+    setMoreOpen(false)
+    if (restoreFocus) moreBtnRef.current?.focus({ preventScroll: true })
+  }, [])
+  // Leaving the phone layout (e.g. a resize past 700px) drops an open sheet.
+  if (!phone && moreOpen) setMoreOpen(false)
+  const keyboardOpen = useKeyboardViewport(phone)
 
   // Advanced workspace (design_handoff_advanced_workspace): focus/scroll
   // layout, last section per tab, and the global Find palette.
@@ -326,7 +341,7 @@ function Dashboard() {
   }
 
   // Pull-to-refresh on the tablet scroller → the same refresh as the button.
-  const ptr = usePullToRefresh(mainRef, () => { void handleRefresh() }, { enabled: tablet && !drawerOpen, busy: isRefreshing })
+  const ptr = usePullToRefresh(mainRef, () => { void handleRefresh() }, { enabled: (tablet && !drawerOpen) || (phone && !moreOpen), busy: isRefreshing, resetKey: device.kind })
 
   const handleSchwabConnected = useCallback(() => {
     setSchwabPromptHidden(false)
@@ -432,6 +447,37 @@ function Dashboard() {
   const updatedTitle = data?.timestamp ? `Data updated ${data.timestamp}` : undefined
   const schwabLive = data?.schwab_status ? data.schwab_status === 'live' : undefined
   const onSchwabReconnect = schwabNeedsAuth ? () => setSchwabPromptHidden(false) : undefined
+
+  if (phone) {
+    // Re-tapping the current bar destination scrolls back to the top (native tab-bar behaviour).
+    const onBarTab = (t: TabId) => {
+      if (t === activeTab) mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+      else handleTabChange(t)
+    }
+    return (
+      <ViewModeContext.Provider value={[mode, setMode]}>
+      <PhoneFrame
+        bar={<PhoneTabBar active={activeTab} onTab={onBarTab} onMore={() => setMoreOpen(o => !o)} moreOpen={moreOpen} hidden={keyboardOpen} moreRef={moreBtnRef} />}
+        overlay={
+          <MoreSheet
+            open={moreOpen} onClose={closeMore}
+            active={activeTab} onTab={handleTabChange}
+            mode={mode} onMode={setMode}
+            ground={ground} onGround={onGround}
+            onFind={() => openFind()}
+            schwabLive={schwabLive} onSchwabReconnect={onSchwabReconnect} updatedTitle={updatedTitle}
+          />
+        }
+      >
+        <main ref={mainRef} className="fd-phone-main" style={{ flex: '1 1 auto', minHeight: 0, overflowY: moreOpen ? 'hidden' : 'auto' }} aria-hidden={moreOpen || undefined}>
+          <PhoneTopBar active={activeTab} mode={mode} onFind={() => openFind()} onRefresh={handleRefresh} isRefreshing={isRefreshing} />
+          <PullIndicator pull={ptr.pull} armed={ptr.armed} />
+          {body}
+        </main>
+      </PhoneFrame>
+      </ViewModeContext.Provider>
+    )
+  }
 
   if (tablet) {
     return (

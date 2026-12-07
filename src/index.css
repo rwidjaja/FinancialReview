@@ -322,7 +322,9 @@ input[type="range"] { accent-color: var(--fd-accent); }
    Touch tablet (iPad) — html[data-device="tablet"], set by hooks/useDevice.ts
    for a coarse-pointer, no-hover device ≥700px wide. Desktop never carries the
    attribute, so nothing below can change it. Most components style inline, so
-   overrides here need !important.
+   overrides here need !important. Rules written html:is([data-device="tablet"],
+   [data-device="phone"]) are the shared touch layer (same specificity as the
+   tablet-only form); layout rules stay tablet-only. Phone layout is at the end.
    ───────────────────────────────────────────────────────────────────────────── */
 html[data-device="tablet"] {
   --fd-gutter: 32px;
@@ -342,56 +344,56 @@ html[data-device="tablet"] .fd-tablet-main {
 
 /* No 300ms delay / double-tap zoom on controls; no text selection or
    long-press callout on navigation chrome. */
-html[data-device="tablet"] :is(button, a, [role="tab"], [role="button"], select, label, summary) { touch-action: manipulation; }
-html[data-device="tablet"] .fd-chrome,
-html[data-device="tablet"] .fd-chrome *,
-html[data-device="tablet"] :is(button, [role="tab"], [role="button"]) {
+html:is([data-device="tablet"], [data-device="phone"]) :is(button, a, [role="tab"], [role="button"], select, label, summary) { touch-action: manipulation; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-chrome,
+html:is([data-device="tablet"], [data-device="phone"]) .fd-chrome *,
+html:is([data-device="tablet"], [data-device="phone"]) :is(button, [role="tab"], [role="button"]) {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-html[data-device="tablet"] img, html[data-device="tablet"] svg { -webkit-touch-callout: none; }
+html:is([data-device="tablet"], [data-device="phone"]) img, html:is([data-device="tablet"], [data-device="phone"]) svg { -webkit-touch-callout: none; }
 
 /* Hover styles stick after a tap on iOS — neutralise the decorative ones and
    give a pressed state instead. */
-html[data-device="tablet"] .fd-tab:hover, html[data-device="tablet"] .fd-link:hover,
-html[data-device="tablet"] .fd-ws-row:hover .fd-ws-title, html[data-device="tablet"] .fd-ws-next:hover .fd-ws-title { text-decoration: none; }
-html[data-device="tablet"] .fd-row:hover, html[data-device="tablet"] .bb-row-hover:hover,
-html[data-device="tablet"] .bb-table tr:hover td { background: transparent; }
-html[data-device="tablet"] .fd-ws-fill:hover:not(:disabled) { background: transparent; }
-html[data-device="tablet"] .fd-press { transition: background-color 120ms var(--ease), opacity 120ms var(--ease); }
-html[data-device="tablet"] .fd-press:active:not(:disabled),
-html[data-device="tablet"] .fd-ws-fill:active:not(:disabled),
-html[data-device="tablet"] .fd-ghost:active:not(:disabled),
-html[data-device="tablet"] .fd-ws-row:active:not(:disabled),
-html[data-device="tablet"] .fd-row:active { background: var(--fd-card) !important; }
-html[data-device="tablet"] .fd-primary:active:not(:disabled) { opacity: .8; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-tab:hover, html:is([data-device="tablet"], [data-device="phone"]) .fd-link:hover,
+html:is([data-device="tablet"], [data-device="phone"]) .fd-ws-row:hover .fd-ws-title, html:is([data-device="tablet"], [data-device="phone"]) .fd-ws-next:hover .fd-ws-title { text-decoration: none; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-row:hover, html:is([data-device="tablet"], [data-device="phone"]) .bb-row-hover:hover,
+html:is([data-device="tablet"], [data-device="phone"]) .bb-table tr:hover td { background: transparent; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-ws-fill:hover:not(:disabled) { background: transparent; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-press { transition: background-color 120ms var(--ease), opacity 120ms var(--ease); }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-press:active:not(:disabled),
+html:is([data-device="tablet"], [data-device="phone"]) .fd-ws-fill:active:not(:disabled),
+html:is([data-device="tablet"], [data-device="phone"]) .fd-ghost:active:not(:disabled),
+html:is([data-device="tablet"], [data-device="phone"]) .fd-ws-row:active:not(:disabled),
+html:is([data-device="tablet"], [data-device="phone"]) .fd-row:active { background: var(--fd-card) !important; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-primary:active:not(:disabled) { opacity: .8; }
 
 /* ── Hit targets ≥44px ─────────────────────────────────────────────────── */
-html[data-device="tablet"] .fd-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-html[data-device="tablet"] .fd-seg::-webkit-scrollbar { display: none; }
-html[data-device="tablet"] .fd-seg > button,
-html[data-device="tablet"] [role="tablist"] > [role="tab"] { min-height: 44px !important; flex-shrink: 0; align-items: center !important; }
-html[data-device="tablet"] .fd-ghost, html[data-device="tablet"] .fd-primary,
-html[data-device="tablet"] .fd-ws-fill { min-height: 44px !important; }
-html[data-device="tablet"] .fd-ws-row { min-height: 44px; }
-html[data-device="tablet"] select, html[data-device="tablet"] .fd-input,
-html[data-device="tablet"] .fd-ws-filter,
-html[data-device="tablet"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px; font-size: 16px !important; /* ≥16px stops iOS zoom-on-focus */ }
-html[data-device="tablet"] input[type="checkbox"], html[data-device="tablet"] input[type="radio"] { width: 22px; height: 22px; }
-html[data-device="tablet"] input[type="range"] { min-height: 44px; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-seg::-webkit-scrollbar { display: none; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-seg > button,
+html:is([data-device="tablet"], [data-device="phone"]) [role="tablist"] > [role="tab"] { min-height: 44px !important; flex-shrink: 0; align-items: center !important; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-ghost, html:is([data-device="tablet"], [data-device="phone"]) .fd-primary,
+html:is([data-device="tablet"], [data-device="phone"]) .fd-ws-fill { min-height: 44px !important; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-ws-row { min-height: 44px; }
+html:is([data-device="tablet"], [data-device="phone"]) select, html:is([data-device="tablet"], [data-device="phone"]) .fd-input,
+html:is([data-device="tablet"], [data-device="phone"]) .fd-ws-filter,
+html:is([data-device="tablet"], [data-device="phone"]) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px; font-size: 16px !important; /* ≥16px stops iOS zoom-on-focus */ }
+html:is([data-device="tablet"], [data-device="phone"]) input[type="checkbox"], html:is([data-device="tablet"], [data-device="phone"]) input[type="radio"] { width: 22px; height: 22px; }
+html:is([data-device="tablet"], [data-device="phone"]) input[type="range"] { min-height: 44px; }
 /* Clickable table rows (inline cursor:pointer) get a 44px row height. */
-html[data-device="tablet"] tr[style*="cursor: pointer"] > td { height: 48px; }
+html:is([data-device="tablet"], [data-device="phone"]) tr[style*="cursor: pointer"] > td { height: 48px; }
 /* Small inline ⓘ buttons: expand the tappable area without moving layout. */
-html[data-device="tablet"] .fd-info-btn { position: relative; }
-html[data-device="tablet"] .fd-info-btn::after { content: ""; position: absolute; inset: -14px; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-info-btn { position: relative; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-info-btn::after { content: ""; position: absolute; inset: -14px; }
 
 /* ── Tables scroll inside their own box instead of widening the page ───── */
-html[data-device="tablet"] :is(div, section):has(> table) {
+html:is([data-device="tablet"], [data-device="phone"]) :is(div, section):has(> table) {
   max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
 }
-html[data-device="tablet"] .bb-table td, html[data-device="tablet"] .bb-table th { padding-right: 16px; }
+html:is([data-device="tablet"], [data-device="phone"]) .bb-table td, html:is([data-device="tablet"], [data-device="phone"]) .bb-table th { padding-right: 16px; }
 /* Grid-based "tables" opt in with .fd-hscroll: keep a readable minimum width and scroll sideways. */
-html[data-device="tablet"] .fd-hscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
-html[data-device="tablet"] .fd-hscroll > * { min-width: 720px; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-hscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+html:is([data-device="tablet"], [data-device="phone"]) .fd-hscroll > * { min-width: 720px; }
 
 /* ── Layout at iPad content widths ─────────────────────────────────────────
    Content column = viewport in portrait (drawer nav), viewport − 264px sidebar
@@ -429,16 +431,241 @@ html[data-device="tablet"] .fd-hscroll > * { min-width: 720px; }
 /* Generic touch sizing for buttons inside the content. Padded buttons grow to
    44px; zero-padding text links ("Overview →", "Detail") keep their layout and
    get an invisible 44px-tall hit area instead. */
-html[data-device="tablet"] main button:not([style*="padding: 0px"]):not(.fd-info-btn),
-html[data-device="tablet"] main [role="button"] { min-height: 44px; }
-html[data-device="tablet"] main :is(button[style*="padding: 0px"], button.fd-link):not(.fd-info-btn):not([style*="position: absolute"]) { position: relative; }
-html[data-device="tablet"] main :is(button[style*="padding: 0px"], button.fd-link):not(.fd-info-btn):not([style*="position: absolute"])::after {
+html:is([data-device="tablet"], [data-device="phone"]) main button:not([style*="padding: 0px"]):not(.fd-info-btn),
+html:is([data-device="tablet"], [data-device="phone"]) main [role="button"] { min-height: 44px; }
+html:is([data-device="tablet"], [data-device="phone"]) main :is(button[style*="padding: 0px"], button.fd-link):not(.fd-info-btn):not([style*="position: absolute"]) { position: relative; }
+html:is([data-device="tablet"], [data-device="phone"]) main :is(button[style*="padding: 0px"], button.fd-link):not(.fd-info-btn):not([style*="position: absolute"])::after {
   content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%);
 }
 /* WebKit ignores height on native menulists; draw our own so selects can be 44px. */
-html[data-device="tablet"] select {
+html:is([data-device="tablet"], [data-device="phone"]) select {
   -webkit-appearance: none; appearance: none; border-radius: 0;
   padding-right: 32px !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23808080' stroke-width='1.6'/%3E%3C/svg%3E") !important;
   background-repeat: no-repeat !important; background-position: right 12px center !important;
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Phone — html[data-device="phone"]: touch, viewport <700px (hooks/useDevice.ts).
+   App renders PhoneShell (top bar + bottom tab bar + More sheet). Everything
+   here is phone-only; desktop and tablet never match. The goal is a single
+   column at 16px gutters: multi-column inline grids collapse, KPI strips go
+   2-up, tables scroll inside their own box, charts span the column.
+   ───────────────────────────────────────────────────────────────────────────── */
+html[data-device="phone"] {
+  --fd-gutter: 16px;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-device="phone"], html[data-device="phone"] body { overscroll-behavior: none; overflow: hidden; }
+html[data-device="phone"] body { background: var(--fd-page); }
+/* Root fills the visual viewport; while the keyboard is up it shrinks to the
+   part above it (--fd-vvh / --fd-vvtop from useKeyboardViewport). */
+html[data-device="phone"] .fd-phone-root {
+  position: fixed; left: 0; right: 0; top: var(--fd-vvtop, 0px); height: var(--fd-vvh, 100%);
+}
+html[data-device="phone"] .fd-phone-main {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  overflow-x: hidden;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+html[data-device="phone"] .fd-phone-main::-webkit-scrollbar { display: none; }   /* native overlay feel */
+html[data-device="phone"] .fd-phone-main { scrollbar-width: none; }
+html[data-device="phone"] .fd-phone-bar button:active { background: var(--fd-card); }
+html[data-device="phone"] textarea { font-size: 16px !important; }   /* stops iOS zoom-on-focus */
+html[data-device="phone"] .fd-content { min-height: 0 !important; }
+html[data-device="phone"] footer > div { flex-wrap: wrap; gap: 8px; }
+
+/* ── Page hero: one column, headline sized to the screen ──────────────── */
+html[data-device="phone"] .fd-hero { grid-template-columns: minmax(0, 1fr) !important; gap: 24px !important; padding: 28px 0 28px !important; }
+html[data-device="phone"] .fd-hero[style*="calc(-1"] { gap: 0 !important; padding: 0 !important; }
+html[data-device="phone"] .fd-hero-text { gap: 16px !important; }
+html[data-device="phone"] .fd-hero[style*="calc(-1"] > .fd-hero-text { padding: 28px var(--fd-gutter) 28px !important; }
+html[data-device="phone"] .fd-hero-h1 { font-size: clamp(38px, 11.5vw, 48px) !important; line-height: 0.95 !important; overflow-wrap: break-word; hyphens: manual; }
+html[data-device="phone"] .fd-hero-text > div:first-child { flex-wrap: wrap; row-gap: 8px; }
+html[data-device="phone"] .fd-hero-text > div:has(> span) { font-size: 16px !important; }
+/* Decision plane (cobalt) and the briefing card beside the hero. */
+html[data-device="phone"] [data-ground="cobalt"] { padding: 28px var(--fd-gutter) 32px !important; gap: 16px !important; }
+html[data-device="phone"] .fd-hero > :not(.fd-hero-text) { min-width: 0; }
+html[data-device="phone"] .fd-hero > div[style*="padding: 32px"] { padding: 20px !important; }
+/* Big serif numerals inside the decision plane ("37 days", "No action today"). */
+html[data-device="phone"] [data-ground="cobalt"] > span[style*="font-size: 120px"] { font-size: 88px !important; line-height: 0.95 !important; }
+html[data-device="phone"] [data-ground="cobalt"] > span[style*="font-size: 120px"] > em { font-size: 44px !important; }
+html[data-device="phone"] [data-ground="cobalt"] > span[style*="font-size: 72px"] { font-size: 48px !important; }
+html[data-device="phone"] [data-ground="cobalt"] > span[style*="font-size: 18px"] { font-size: 17px !important; }
+
+/* Section titles: meta drops under the title instead of squeezing it. */
+html[data-device="phone"] .fd-sectitle { flex-wrap: wrap; row-gap: 4px; }
+html[data-device="phone"] .fd-sectitle h2 { font-size: 22px !important; }
+
+/* ── KPI strips 2-up; tile grids 2-up (1-up for 2-col) ────────────────── */
+html[data-device="phone"] .fd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; border-bottom: none !important; }
+html[data-device="phone"] .fd-kpis > * { padding: 18px 12px 18px 0 !important; margin-right: 12px !important; border-bottom: 1px solid var(--fd-hairline); gap: 6px !important; }
+html[data-device="phone"] .fd-kpis > :nth-child(2n) { border-right: none !important; margin-right: 0 !important; }
+html[data-device="phone"] .fd-kpis > * > span:nth-child(2) { font-size: clamp(22px, 7vw, 30px) !important; }
+html[data-device="phone"] .fd-kpis > * > span:nth-child(3) { font-size: 13px !important; }
+html[data-device="phone"] .fd-kpis[data-n="1"] > *, html[data-device="phone"] .fd-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; border-right: none !important; margin-right: 0 !important; }
+html[data-device="phone"] .fd-tilegrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+html[data-device="phone"] .fd-tilegrid[data-cols="1"], html[data-device="phone"] .fd-tilegrid[data-cols="2"],
+html[data-device="phone"] .fd-tilegrid[data-cols="3"] { grid-template-columns: minmax(0, 1fr) !important; }
+html[data-device="phone"] .fd-tilegrid > * { min-height: 0 !important; padding: 16px !important; }
+
+/* ── Main + rail and side-by-side pairs stack ─────────────────────────── */
+html[data-device="phone"] .fd-mainrail { grid-template-columns: minmax(0, 1fr) !important; gap: 40px !important; }
+html[data-device="phone"] .fd-mainrail > * { gap: 40px !important; }
+html[data-device="phone"] .fd-stack-narrow { grid-template-columns: minmax(0, 1fr) !important; }
+html[data-device="phone"] .fd-fit-value { font-size: clamp(24px, 8vw, 32px) !important; }
+
+/* Generic inline grids (most components style inline). Equal-fraction grids
+   are layouts, not tables: 2 columns stack, 3–6 columns go 2-up, 12-column
+   month charts keep their columns. Fixed-width "table" grids are untouched. */
+html[data-device="phone"] main :is(
+  [style*="grid-template-columns: 1fr 1fr;"], [style*="grid-template-columns: repeat(2, 1fr)"],
+  [style*="grid-template-columns: repeat(2, minmax(0px, 1fr))"], [style*="grid-template-columns: minmax(0px, 1fr) minmax(0px, 1fr);"],
+  [style*="grid-template-columns: minmax(0px, 7fr) minmax(0px, 5fr)"], [style*="grid-template-columns: minmax(0px, 8fr) minmax(0px, 4fr)"],
+  [style*="grid-template-columns: minmax(0px, 1fr) minmax(0px, 1.6fr)"], [style*="grid-template-columns: 1fr 1.5fr"],
+  [style*="grid-template-columns: minmax(0px, 1fr) 260px"], [style*="grid-template-columns: 280px 1fr"], [style*="grid-template-columns: 240px 1fr"],
+  [style*="grid-template-columns: 220px 1fr"], [style*="grid-template-columns: 240px minmax(0px, 1fr)"],
+  [style*="grid-template-columns: 2.2fr 1fr 1fr 1.6fr"], [style*="grid-template-columns: 2fr 1fr 1fr;"]
+) { grid-template-columns: minmax(0, 1fr) !important; }
+/* Stacked side navs (Settings) stop being sticky. */
+html[data-device="phone"] main [style*="grid-template-columns: 240px minmax(0px, 1fr)"] > nav { position: static !important; }
+/* Parameter rows with vertical dividers (Drawdown) become ruled rows. */
+html[data-device="phone"] main [style*="grid-template-columns: 2.2fr 1fr 1fr 1.6fr"] > * { margin-right: 0 !important; padding-right: 0 !important; border-right: none !important; border-bottom: 1px solid var(--fd-hairline); }
+html[data-device="phone"] main :is(
+  [style*="grid-template-columns: 1fr 1fr 1fr;"], [style*="grid-template-columns: repeat(3, 1fr)"], [style*="grid-template-columns: repeat(3, minmax(0px, 1fr))"],
+  [style*="grid-template-columns: repeat(4, 1fr)"], [style*="grid-template-columns: repeat(4, minmax(0px, 1fr))"],
+  [style*="grid-template-columns: repeat(5, 1fr)"], [style*="grid-template-columns: repeat(5, minmax(0px, 1fr))"],
+  [style*="grid-template-columns: repeat(6, 1fr)"], [style*="grid-template-columns: repeat(6, minmax(0px, 1fr))"],
+  [style*="grid-template-columns: 1.4fr repeat(4, 1fr)"]
+):not(.fd-kpis):not(.fd-tilegrid):not(.fd-acct-strip) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+/* …but wide-gapped multi-column grids are content columns (text, charts), not
+   tiles: they stack to one column. */
+html[data-device="phone"] main :is(
+  [style*="grid-template-columns: 1fr 1fr 1fr;"], [style*="grid-template-columns: repeat(3, 1fr)"], [style*="grid-template-columns: repeat(3, minmax(0px, 1fr))"],
+  [style*="grid-template-columns: repeat(4, 1fr)"], [style*="grid-template-columns: repeat(4, minmax(0px, 1fr))"]
+):is([style*="gap: 24px"], [style*="gap: 28px"], [style*="gap: 32px"], [style*="gap: 40px"], [style*="gap: 48px"], [style*="gap: 56px"], [style*="gap: 64px"]):not(.fd-kpis):not(.fd-tilegrid):not(.fd-acct-strip) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* Long unbroken strings (account ids, URLs) wrap instead of widening the page. */
+html[data-device="phone"] main :is(p, li, h1, h2, h3) { overflow-wrap: break-word; }
+/* Charts fill the column; SVG / canvas never push the page wider. */
+html[data-device="phone"] main :is(svg, canvas, img) { max-width: 100%; }
+html[data-device="phone"] .fd-hscroll > * { min-width: 640px; }
+/* Big serif page headlines that don't use PageHero (Settings). */
+html[data-device="phone"] main h1[style*="font-size: 80px"] { font-size: clamp(38px, 11.5vw, 48px) !important; line-height: 0.95 !important; }
+/* Symbol search (Research): input flexes instead of a fixed 320px. */
+html[data-device="phone"] main form[style*="display: flex"]:has(> .fd-input) { width: 100%; }
+html[data-device="phone"] main form[style*="display: flex"] > .fd-input { width: auto !important; flex: 1 1 auto; min-width: 0; }
+/* Fixed-width row "tables" built from per-row grids (wider than a phone):
+   the block scrolls sideways inside its container and each row keeps a
+   readable width, so columns stay aligned. */
+html[data-device="phone"] main :is(div, section):has(> :is(
+  [style*="grid-template-columns: 72px minmax(0px, 1fr) 72px 84px 120px"],
+  [style*="grid-template-columns: 8px minmax(128px, 1.4fr) 84px 14px 84px minmax(48px, 1fr) 52px 84px"],
+  [style*="grid-template-columns: 52px 40px 50px 1fr 46px 54px 46px"],
+  [style*="grid-template-columns: 84px minmax(0px, 1fr) 56px 150px"],
+  [style*="grid-template-columns: 90px 60px 1fr 80px 60px"],
+  [style*="grid-template-columns: 56px minmax(0px, 1fr) 96px 92px 48px"],
+  [style*="grid-template-columns: 110px 80px 1fr 120px"],
+  [style*="grid-template-columns: 100px 64px 70px 1fr 84px"],
+  [style*="grid-template-columns: 56px 1fr 70px 80px 80px 70px"],
+  [style*="grid-template-columns: 88px minmax(0px, 1fr) 120px 88px 72px"],
+  [style*="grid-template-columns: 80px 1fr 70px 80px 80px 60px"],
+  [style*="grid-template-columns: 88px 80px minmax(88px, 1fr) 104px 48px"],
+  [style*="grid-template-columns: 80px 60px 60px 60px 80px 80px 1fr"]
+)) { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+html[data-device="phone"] main [style*="grid-template-columns: 72px minmax(0px, 1fr) 72px 84px 120px"] { min-width: 540px; }
+html[data-device="phone"] main [style*="grid-template-columns: 8px minmax(128px, 1.4fr) 84px 14px 84px minmax(48px, 1fr) 52px 84px"] { min-width: 580px; }
+html[data-device="phone"] main [style*="grid-template-columns: 52px 40px 50px 1fr 46px 54px 46px"] { min-width: 460px; }
+html[data-device="phone"] main [style*="grid-template-columns: 84px minmax(0px, 1fr) 56px 150px"] { min-width: 440px; }
+html[data-device="phone"] main [style*="grid-template-columns: 90px 60px 1fr 80px 60px"] { min-width: 440px; }
+html[data-device="phone"] main [style*="grid-template-columns: 56px minmax(0px, 1fr) 96px 92px 48px"] { min-width: 440px; }
+html[data-device="phone"] main [style*="grid-template-columns: 110px 80px 1fr 120px"] { min-width: 450px; }
+html[data-device="phone"] main [style*="grid-template-columns: 100px 64px 70px 1fr 84px"] { min-width: 470px; }
+html[data-device="phone"] main [style*="grid-template-columns: 56px 1fr 70px 80px 80px 70px"] { min-width: 520px; }
+html[data-device="phone"] main [style*="grid-template-columns: 88px minmax(0px, 1fr) 120px 88px 72px"] { min-width: 520px; }
+html[data-device="phone"] main [style*="grid-template-columns: 80px 1fr 70px 80px 80px 60px"] { min-width: 530px; }
+html[data-device="phone"] main [style*="grid-template-columns: 88px 80px minmax(88px, 1fr) 104px 48px"] { min-width: 470px; }
+html[data-device="phone"] main [style*="grid-template-columns: 80px 60px 60px 60px 80px 80px 1fr"] { min-width: 600px; }
+/* Rows of equal flex tiles (Returns "vs SPY") wrap two-up. */
+html[data-device="phone"] main div[style*="display: flex; gap: 8px;"]:has(> div[style*="flex: 1 1 0%; padding"]) { flex-wrap: wrap; }
+html[data-device="phone"] main div[style*="display: flex; gap: 8px;"] > div[style*="flex: 1 1 0%; padding"] { flex: 1 1 150px !important; min-width: 0; }
+/* A fixed-size chart beside its legend (Tax income-mix donut): legend wraps below. */
+html[data-device="phone"] main div[style*="display: flex"]:has(> div > .recharts-wrapper) { flex-wrap: wrap; justify-content: center; }
+html[data-device="phone"] main div[style*="display: flex"]:has(> div > .recharts-wrapper) > :not(:has(> .recharts-wrapper)) { flex: 1 1 100% !important; }
+/* Chart SVGs never paint outside their box (labels past the edge widened the page). */
+html[data-device="phone"] main .recharts-surface { overflow: hidden; }
+
+/* Settings editors: fixed-layout tables keep a usable width and scroll sideways. */
+html[data-device="phone"] .fd-settings table:has(thead) { min-width: 560px; }
+/* Label/input tables without a header row become stacked label-over-field rows. */
+html[data-device="phone"] .fd-settings table:not(:has(thead)),
+html[data-device="phone"] .fd-settings table:not(:has(thead)) :is(tbody, tr, td, th) { display: block; width: 100% !important; }
+html[data-device="phone"] .fd-settings table:not(:has(thead)) tr { padding: 8px 0; border-bottom: 1px solid var(--fd-hairline); }
+html[data-device="phone"] .fd-settings table:not(:has(thead)) :is(td, th) { padding: 2px 0 !important; border: none !important; }
+html[data-device="phone"] .fd-settings table:not(:has(thead)) :is(input, select) { max-width: 100%; }
+/* Inline label + value + chip rows wrap instead of overlapping (Tax personal profile). */
+html[data-device="phone"] main span[style*="display: flex; align-items: center; gap: 6px"] { flex-wrap: wrap; }
+/* Inactive recharts tooltips are invisible but still positioned; keep them
+   from widening the scroller (they show normally once active). */
+html[data-device="phone"] .recharts-tooltip-wrapper[style*="visibility: hidden"] { display: none; }
+
+/* ── Advanced workspace ───────────────────────────────────────────────── */
+/* Focus-layout page header: prev/next buttons drop below the title, full width. */
+html[data-device="phone"] .fd-ws-pagehead { flex-wrap: wrap; row-gap: 12px; }
+html[data-device="phone"] .fd-ws-pagehead > :last-child { flex: 1 1 100%; min-width: 0; }
+html[data-device="phone"] .fd-ws-pagehead > :last-child > button { flex: 1 1 0; min-width: 0; max-width: none !important; }
+
+/* "Label + three fixed columns" rows (wealth dependency): label on its own line. */
+html[data-device="phone"] main [style*="grid-template-columns: 1fr repeat(3, 120px)"] { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; row-gap: 6px !important; }
+html[data-device="phone"] main [style*="grid-template-columns: 1fr repeat(3, 120px)"] > :first-child { grid-column: 1 / -1; }
+/* 12-month bar charts: value labels turn vertical so neighbours don't collide. */
+html[data-device="phone"] main [style*="grid-template-columns: repeat(12, minmax(0px, 1fr))"] { column-gap: 4px !important; }
+html[data-device="phone"] main [style*="grid-template-columns: repeat(12, minmax(0px, 1fr))"][style*="align-items: end"] > div > span:first-child {
+  writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px !important; letter-spacing: 0;
+}
+
+/* ── Portfolio ────────────────────────────────────────────────────────── */
+/* Account strip: one account per row. */
+html[data-device="phone"] .fd-acct-strip { grid-template-columns: minmax(0, 1fr) !important; border-bottom: none !important; }
+html[data-device="phone"] .fd-acct-strip > * { margin-right: 0 !important; border-right: none !important; border-bottom: 1px solid var(--fd-hairline); padding: 18px 0 !important; }
+/* Holdings: a 7-column table is unreadable at 360px and sideways scrolling
+   hides value/P&L, so each holding becomes a card:
+     SYMBOL / accounts ............ $value
+     [weight bar ················] 31.0%
+     TODAY  −1.9%  P&L  −$12,345  YIELD 3.4%
+     ● fund health · narrative                                        */
+html[data-device="phone"] .fd-holdings { overflow: visible; }
+html[data-device="phone"] .fd-holdings > * { min-width: 0 !important; }
+html[data-device="phone"] .fd-hold-head { display: none !important; }
+html[data-device="phone"] .fd-holdings { border-top: 2px solid var(--fd-rule); }
+html[data-device="phone"] .fd-hold-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-areas: "sym sym value" "wt wt wt" "today pnl yld" "health health health";
+  row-gap: 10px !important; column-gap: 12px !important; padding: 16px 0 !important; align-items: start !important;
+}
+html[data-device="phone"] .fd-hold-row > :nth-child(1) { grid-area: sym; }
+html[data-device="phone"] .fd-hold-row > :nth-child(1) > :first-child { font-size: 15px !important; }
+html[data-device="phone"] .fd-hold-row > :nth-child(2) { grid-area: wt; }
+html[data-device="phone"] .fd-hold-row > :nth-child(3) { grid-area: value; font-size: 16px; align-self: center; }
+html[data-device="phone"] .fd-hold-row > :nth-child(4) { grid-area: today; }
+html[data-device="phone"] .fd-hold-row > :nth-child(5) { grid-area: pnl; }
+html[data-device="phone"] .fd-hold-row > :nth-child(6) { grid-area: yld; }
+html[data-device="phone"] .fd-hold-row > :is(:nth-child(4), :nth-child(5), :nth-child(6)) { text-align: left !important; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+html[data-device="phone"] .fd-hold-row > :is(:nth-child(4), :nth-child(5), :nth-child(6))::before {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--fd-muted);
+}
+html[data-device="phone"] .fd-hold-row > :nth-child(4)::before { content: "Today"; }
+html[data-device="phone"] .fd-hold-row > :nth-child(5)::before { content: "P&L"; }
+html[data-device="phone"] .fd-hold-row > :nth-child(6)::before { content: "Yield"; }
+html[data-device="phone"] .fd-hold-row > :nth-child(7) { grid-area: health; white-space: normal !important; flex-wrap: wrap; }
+
+/* ── Overlays ─────────────────────────────────────────────────────────── */
+/* Find: a full-screen sheet under the status bar. */
+html[data-device="phone"] [data-fd-modal] { padding-top: env(safe-area-inset-top) !important; align-items: stretch !important; top: var(--fd-vvtop, 0px) !important; bottom: auto !important; height: var(--fd-vvh, 100%); }
+html[data-device="phone"] [data-fd-modal] > [role="dialog"] { width: 100% !important; max-height: 100% !important; height: 100%; border: none !important; }
+html[data-device="phone"] .fd-find-input::placeholder { font-size: 16px; }

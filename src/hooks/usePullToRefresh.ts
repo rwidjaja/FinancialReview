@@ -15,7 +15,11 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 export function usePullToRefresh(
   ref: RefObject<HTMLElement | null>,
   onRefresh: () => void,
-  { enabled = true, threshold = 72, busy = false }: { enabled?: boolean; threshold?: number; busy?: boolean } = {},
+  { enabled = true, threshold = 72, busy = false, resetKey }: {
+    enabled?: boolean; threshold?: number; busy?: boolean
+    /** Change when the scroller element is remounted (e.g. a shell swap) so listeners re-attach. */
+    resetKey?: string
+  } = {},
 ) {
   const [pull, setPull] = useState(0)
   const start = useRef<{ x: number; y: number } | null>(null)
@@ -75,7 +79,7 @@ export function usePullToRefresh(
       el.removeEventListener('touchend', onEnd)
       el.removeEventListener('touchcancel', onEnd)
     }
-  }, [ref, enabled, threshold])
+  }, [ref, enabled, threshold, resetKey])
 
   return { pull, armed: pull >= threshold }
 }

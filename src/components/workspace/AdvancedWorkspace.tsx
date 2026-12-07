@@ -23,6 +23,7 @@ import { useDevice } from '../../hooks/useDevice'
 
 const HEADER_OFFSET = 137   // sticky header (113) + 24
 const TABLET_HEADER_OFFSET = 93   // iPad top bar (69) + 24
+const PHONE_HEADER_OFFSET = 85    // phone top bar (56 + 5px rule) + 24; safe-area inset not included
 
 export interface RailEntry extends SectionMeta {
   mounted: boolean
@@ -150,7 +151,9 @@ export function AdvancedWorkspace({ tab, requestedId, onActive, layout, onLayout
   // enough (iPad Pro 12.9" landscape) — otherwise the native section picker.
   const device = useDevice()
   const tablet = device.kind === 'tablet'
-  const headerOffset = tablet ? TABLET_HEADER_OFFSET : HEADER_OFFSET
+  // Phone: measure the top bar (its height includes the safe-area inset).
+  const phoneBar = device.kind === 'phone' && typeof document !== 'undefined' ? document.querySelector<HTMLElement>('.fd-phone-top')?.offsetHeight : undefined
+  const headerOffset = device.kind === 'phone' ? (phoneBar ? phoneBar + 24 : PHONE_HEADER_OFFSET) : tablet ? TABLET_HEADER_OFFSET : HEADER_OFFSET
 
   // ── Selection / navigation ────────────────────────────────────────────────
   const mainColRef = useRef<HTMLDivElement>(null)
@@ -276,7 +279,7 @@ export function AdvancedWorkspace({ tab, requestedId, onActive, layout, onLayout
 
         <div ref={mainColRef} style={{ display: 'flex', flexDirection: 'column', gap: layout === 'focus' ? 48 : 64, minWidth: 0 }}>
           {layout === 'focus' && page && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, paddingBottom: 16, borderBottom: '2px solid var(--fd-rule)', marginBottom: -16 }}>
+            <div className="fd-ws-pagehead" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, paddingBottom: 16, borderBottom: '2px solid var(--fd-rule)', marginBottom: -16 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
                 <span style={{ ...mono, ...muted }}>
                   {String(pageIdx + 1).padStart(2, '0')} / {String(pages.length).padStart(2, '0')}{subDefs && subTabs ? ` · ${subDefs.find(sd => sd.id === subTabs.current)?.label ?? ''}` : ''}
