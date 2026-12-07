@@ -31,6 +31,7 @@
  */
 
 import { useMemo } from 'react'
+import { useDevice } from '../../hooks/useDevice'
 import {
   ResponsiveContainer, AreaChart, Area,
   XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, Legend,
@@ -115,6 +116,7 @@ interface Props {
 }
 
 export function TaxablePortfolioValueChart({ data, perfData, period }: Props) {
+  const phone = useDevice().kind === 'phone'
   const taxableAcct = data.accounts.find(
     a => a.key?.includes('taxable') || a.label?.toLowerCase().includes('taxable')
   )
@@ -310,6 +312,8 @@ export function TaxablePortfolioValueChart({ data, perfData, period }: Props) {
   // X-axis: show every Nth label to avoid crowding
   const totalPoints = chartData.length
   const xInterval   = totalPoints <= 30 ? 4 : totalPoints <= 90 ? 10 : totalPoints <= 180 ? 20 : 40
+  // Phone: ~4 evenly spaced labels so the narrow axis never overprints.
+  const xIntervalUse = phone ? Math.max(xInterval, Math.ceil(totalPoints / 4) - 1) : xInterval
 
   return (
     <div style={{ padding: '12px 16px' }}>
@@ -355,7 +359,8 @@ export function TaxablePortfolioValueChart({ data, perfData, period }: Props) {
             tick={{ fill: M, fontSize: 12, fontFamily: 'var(--font-mono)' }}
             axisLine={{ stroke: 'var(--border2)' }}
             tickLine={false}
-            interval={xInterval}
+            interval={xIntervalUse}
+            {...(phone ? { minTickGap: 24 } : null)}
             tickFormatter={fmtDate}
           />
           <YAxis
@@ -367,7 +372,7 @@ export function TaxablePortfolioValueChart({ data, perfData, period }: Props) {
             width={58}
           />
           <ReferenceLine y={portfolioStart} stroke="var(--fd-hairline)" strokeDasharray="3 4"
-            label={{ value: 'Start', position: 'insideTopLeft', fontSize: 12, fill: M }} />
+            label={phone ? undefined : { value: 'Start', position: 'insideTopLeft', fontSize: 12, fill: M }} />
           <Tooltip content={customTooltip} />
           <Legend wrapperStyle={{ fontSize: 12, paddingTop: 6 }}
             formatter={(v: string) => v === 'portfolio' ? 'Portfolio (taxable, actual)' : 'S&P 500 (same $, same timing)'} />

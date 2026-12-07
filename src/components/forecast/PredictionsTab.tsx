@@ -158,7 +158,7 @@ export function PredictionsTab({ data }: Props) {
             <Label>Scenario</Label><ScenarioToggle value={scenario} onChange={setScenario} />
             <Label>Horizon</Label><HorizonToggle value={horizon} onChange={setHorizon} />
             <Label>Stress overlay</Label>
-            <SegGroup>
+            <SegGroup wrap>
               {(Object.keys(STRESS_MODS) as StressTest[]).map(s => (
                 <SegBtn key={s} active={stress === s} onClick={() => setStress(s)}>{s === 'none' ? 'None' : STRESS_MODS[s].label}</SegBtn>
               ))}

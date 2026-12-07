@@ -26,5 +26,5 @@ export function SubTabBtn({ label, index, active, onClick }: {
 }
 
 export function SubTabBar({ children }: { children: ReactNode }) {
-  return <div role="tablist" style={{ display: 'inline-flex', border: '1px solid var(--fd-rule)', flexWrap: 'wrap' }}>{children}</div>
+  return <div role="tablist" className="fd-subtabbar" style={{ display: 'inline-flex', border: '1px solid var(--fd-rule)', flexWrap: 'wrap' }}>{children}</div>
 }

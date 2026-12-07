@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useDevice } from '../../hooks/useDevice'
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine,
 } from 'recharts'
@@ -16,6 +17,7 @@ export function NormalizedReturnChart({ data, perfData, period, symbols: symbols
   /** If provided, only show these symbols instead of all decisions. */
   symbols?: string[]
 }) {
+  const phone = useDevice().kind === 'phone'
   const COLORS = ['var(--fd-accent)', 'var(--fd-lilac-ink)', 'var(--fd-lime-ink)', 'var(--fd-muted)', 'var(--fd-ink)',
                   'var(--fd-negative)', 'var(--fd-accent)', 'var(--fd-lilac-ink)', 'var(--fd-lime-ink)', 'var(--fd-muted)']
 
@@ -109,7 +111,8 @@ export function NormalizedReturnChart({ data, perfData, period, symbols: symbols
             axisLine={{ stroke: 'var(--border2)' }}
             tickLine={false}
             tickFormatter={v => `${v}`}
-            interval="preserveStartEnd"
+            interval={phone ? 'equidistantPreserveStart' : 'preserveStartEnd'}
+            {...(phone ? { minTickGap: 36 } : null)}
           />
           <YAxis
             domain={[yMin, yMax]}

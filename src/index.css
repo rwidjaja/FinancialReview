@@ -669,3 +669,74 @@ html[data-device="phone"] .fd-hold-row > :nth-child(7) { grid-area: health; whit
 html[data-device="phone"] [data-fd-modal] { padding-top: env(safe-area-inset-top) !important; align-items: stretch !important; top: var(--fd-vvtop, 0px) !important; bottom: auto !important; height: var(--fd-vvh, 100%); }
 html[data-device="phone"] [data-fd-modal] > [role="dialog"] { width: 100% !important; max-height: 100% !important; height: 100%; border: none !important; }
 html[data-device="phone"] .fd-find-input::placeholder { font-size: 16px; }
+
+/* ── Phone polish ──────────────────────────────────────────────────────────
+   Known rough edges from the first phone pass. All scoped to phone; the class
+   hooks (fd-seg-wrap, fd-subtabbar, fd-ts-content, fd-money-fit, fd-kpi-text,
+   fd-ai-ctx) carry no styles anywhere else. */
+
+/* Segmented groups with many long labels (Forecast stress overlay): a 2-up
+   grid of equal cells with hairline dividers instead of a clipped scroller. */
+html[data-device="phone"] .fd-seg-wrap {
+  display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; width: 100%;
+  overflow: visible; background: var(--fd-rule);
+}
+html[data-device="phone"] .fd-seg-wrap > button {
+  white-space: normal; min-width: 0; height: auto; min-height: 44px; padding: 8px 10px; line-height: 1.25; text-align: center; justify-content: center;
+}
+html[data-device="phone"] .fd-seg-wrap > button[aria-selected="false"] { background: var(--fd-card) !important; }
+html[data-device="phone"] .fd-seg-wrap > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* Numbered sub-tab bars with 4+ tabs (Trade sim, Drawdown…): even 2-up grid
+   rather than a ragged wrap of pills. */
+html[data-device="phone"] .fd-subtabbar:has(> :nth-child(4)) {
+  display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; width: 100%; background: var(--fd-rule);
+}
+html[data-device="phone"] .fd-subtabbar:has(> :nth-child(4)) > button {
+  min-width: 0; height: auto; min-height: 44px; padding: 10px 12px !important; white-space: normal !important; align-items: baseline;
+}
+html[data-device="phone"] .fd-subtabbar:has(> :nth-child(4)) > button[aria-selected="false"] { background: var(--fd-page) !important; }
+html[data-device="phone"] .fd-subtabbar:has(> :nth-child(4)) > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* Trade sim sub-pages were built with their own 12-16px side padding; the page
+   gutter is enough on a phone. */
+html[data-device="phone"] .fd-ts-content > * { padding-left: 0 !important; padding-right: 0 !important; }
+
+/* KPI text values (e.g. a strategy name) wrap instead of ending in an ellipsis. */
+html[data-device="phone"] .fd-kpis > * > .fd-kpi-text { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; line-height: 1.1 !important; }
+
+/* Currency tile values never break between the sign and the number. */
+html[data-device="phone"] .fd-money-fit { white-space: nowrap; font-size: clamp(19px, 5.4vw, 24px); letter-spacing: -0.02em; }
+
+/* AI context tiles: one ruled list (label + status left, value right). */
+html[data-device="phone"] .fd-ai-ctx { grid-template-columns: minmax(0, 1fr) !important; }
+html[data-device="phone"] .fd-ai-ctx > div {
+  flex-direction: row !important; align-items: center !important; justify-content: space-between; gap: 12px !important;
+  padding: 14px 0 !important; border-width: 0 0 1px !important; background: transparent !important;
+}
+html[data-device="phone"] .fd-ai-ctx > div > div:first-child { flex-direction: column; align-items: flex-start !important; justify-content: flex-start !important; gap: 6px !important; }
+html[data-device="phone"] .fd-ai-ctx > div > div:nth-child(2) { flex-shrink: 0; text-align: right; }
+html[data-device="phone"] .fd-ai-ctx > div > div:nth-child(2) > span:first-child { font-size: 22px !important; }
+
+/* Sideways-scroll affordance: hooks/useScrollHints.ts sets data-hs on any
+   horizontally scrollable block; the content fades out on the side(s) that
+   still have more to show. */
+html[data-device="phone"] [data-hs="r"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+html[data-device="phone"] [data-hs="l"] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent);
+}
+html[data-device="phone"] [data-hs="lr"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
+
+/* Trade sim hero aside: book pills and action buttons become two even columns. */
+html[data-device="phone"] .fd-ts-aside { align-items: stretch !important; width: 100%; }
+html[data-device="phone"] .fd-ts-pills, html[data-device="phone"] .fd-ts-actions {
+  display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; justify-content: stretch !important;
+}
+html[data-device="phone"] .fd-ts-pills > * { min-width: 0; justify-content: center; padding: 0 10px !important; height: auto !important; min-height: 44px; }
+html[data-device="phone"] .fd-ts-pills > * > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-device="phone"] .fd-ts-actions > * { min-width: 0; width: 100%; padding: 0 8px !important; }
+html[data-device="phone"] .fd-ts-pills > :last-child:nth-child(odd), html[data-device="phone"] .fd-ts-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }

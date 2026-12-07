@@ -397,7 +397,7 @@ export function AITab({ data, onNavigate, onNavigateToResearch }: Props) {
         return (
           <WsSection id="ai_context" value={regime ?? undefined} status={regime === 'EXPANSION' ? 'ok' : regime === 'RISK-OFF' ? 'alert' : regime ? 'watch' : undefined}>
           <div style={{ padding: '16px 0' }}>
-            <div style={{
+            <div className="fd-ai-ctx" style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
               gap: 0,

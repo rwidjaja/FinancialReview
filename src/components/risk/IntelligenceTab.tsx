@@ -240,7 +240,7 @@ export function IntelligenceTab({ data }: { data: DashboardData }) {
               { k: 'Bear market', m: 'SPX −30%', v: `−${fmtMoneyFull(beta * 0.3 * totalVal)}`, s: 'Historical average' },
               { k: 'Crash', m: 'SPX −45%', v: `−${fmtMoneyFull(beta * 0.45 * totalVal)}`, s: '2008 / 2020' },
             ].map(d => (
-              <GridTile key={d.k} label={`${d.k} · ${d.m}`} value={<span style={{ color: d.k === '1σ swing' ? undefined : 'var(--fd-negative)' }}>{d.v}</span>} sub={d.s} />
+              <GridTile key={d.k} label={`${d.k} · ${d.m}`} value={<span className="fd-money-fit" style={{ color: d.k === '1σ swing' ? undefined : 'var(--fd-negative)' }}>{d.v}</span>} sub={d.s} />
             ))}
           </TileGrid>
         </Section>

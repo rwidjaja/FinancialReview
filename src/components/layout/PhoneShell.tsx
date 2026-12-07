@@ -23,6 +23,7 @@ import type { ViewMode } from '../ui/ModeToggle'
 import type { TabId } from './AppHeader'
 import { NAV_GROUPS, SETTINGS_ITEM, navGroupFor, navItemFor, type NavItem } from './navModel'
 import { useMarketLabel } from './marketClock'
+import { useScrollHints } from '../../hooks/useScrollHints'
 import { IconButton } from './TabletShell'
 
 type Slot = NavItem['phone']
@@ -242,6 +243,7 @@ function SheetRow({ icon: Icon, label, on, onClick, chevron }: { icon: LucideIco
 
 /** Phone frame: fills the visual viewport; content scroller above the bottom bar. */
 export function PhoneFrame({ children, bar, overlay }: { children: ReactNode; bar: ReactNode; overlay?: ReactNode }) {
+  useScrollHints()
   return (
     <div className="fd-phone-root" style={{ display: 'flex', flexDirection: 'column' }}>
       {children}

@@ -265,14 +265,14 @@ export function TradSimTab({ data }: Props) {
           : { before: 'Pick a ', em: 'book', after: '.' })}
         lead={port?.description ? <span style={{ color: 'var(--fd-muted)' }}>{port.description}</span> : listLoading ? <span style={{ color: 'var(--fd-muted)' }}>Loading portfolios…</span> : portfolios.length === 0 ? <span style={{ color: 'var(--fd-muted)' }}>No portfolios yet — create one to start paper trading.</span> : undefined}
         aside={
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'flex-end' }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+          <div className="fd-ts-aside" style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'flex-end' }}>
+            <div className="fd-ts-pills" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
               {portfolios.map(pp => (
                 <Pill key={pp.portfolio_id} v={`${pp.is_default === 1 ? '★ ' : ''}${pp.name}`} k={`${pp.total_return >= 0 ? '+' : '−'}${Math.abs(pp.total_return_pct).toFixed(1)}%`}
                   active={pp.portfolio_id === activeId} onClick={() => { setSelectedId(pp.portfolio_id); setSubTab('overview') }} />
               ))}
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+            <div className="fd-ts-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
               <button className="fd-ghost" style={ghost} onClick={() => setShowCreate(true)}>+ New book</button>
               {port && <button className="fd-ghost" style={ghost} onClick={() => setShowEdit(true)}>Edit</button>}
               {port && <button className="fd-ghost" style={ghost} onClick={() => setShowImport(true)}>Import Schwab</button>}
@@ -313,7 +313,7 @@ export function TradSimTab({ data }: Props) {
             )}
 
             {/* Sub-tab content */}
-            <div>
+            <div className="fd-ts-content">
               {subTab === 'overview'    && <OverviewTab    port={port} history={history} portfolioId={activeId} />}
               {subTab === 'holdings'    && <HoldingsTab    port={port} activeId={activeId} onMutate={invalidate} divs={divs}
                                             onLimitOrder={limitOrders.addOrder}

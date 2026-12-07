@@ -191,7 +191,7 @@ export function KpiStrip({ items, size = 44, bleed = false }: { items: Kpi[]; si
             <Label>{k.label}</Label>
             {k.status && <StatusChip status={k.status} />}
           </div>
-          <span style={{ fontSize: typeof k.value === 'string' && k.value.length > 8 && !/^[−+$\d]/.test(k.value) ? Math.round(size * 0.65) : size, fontWeight: 500, letterSpacing: '-0.01em', lineHeight: 1, color: k.valueColor, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <span className={typeof k.value === 'string' && k.value.length > 8 && !/^[−+$\d]/.test(k.value) ? 'fd-kpi-text' : undefined} style={{ fontSize: typeof k.value === 'string' && k.value.length > 8 && !/^[−+$\d]/.test(k.value) ? Math.round(size * 0.65) : size, fontWeight: 500, letterSpacing: '-0.01em', lineHeight: 1, color: k.valueColor, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {k.value}
             {k.unit && <span style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontWeight: 400 }}>{k.unit}</span>}
           </span>
@@ -494,6 +494,7 @@ export function SegBtn({ active, onClick, children, title }: { active: boolean; 
     }}>{children}</button>
   )
 }
-export function SegGroup({ children }: { children: ReactNode }) {
-  return <div role="tablist" className="fd-seg" style={{ display: 'inline-flex', border: '1px solid var(--fd-rule)', flexShrink: 0 }}>{children}</div>
+/** `wrap`: on phones, lay the segments out as a 2-column grid instead of one scrolling row (CSS: .fd-seg-wrap). */
+export function SegGroup({ children, wrap }: { children: ReactNode; wrap?: boolean }) {
+  return <div role="tablist" className={wrap ? 'fd-seg fd-seg-wrap' : 'fd-seg'} style={{ display: 'inline-flex', border: '1px solid var(--fd-rule)', flexShrink: 0 }}>{children}</div>
 }
