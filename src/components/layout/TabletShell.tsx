@@ -12,7 +12,7 @@
  * callout (see the html[data-device="tablet"] rules in index.css), and the
  * top bar / sidebar pad for the safe-area insets (viewport-fit=cover).
  */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { Menu, Search, RefreshCw, Moon, Sun, X, type LucideIcon } from 'lucide-react'
 import { Segmented, mono } from '../ui/primitives'
 import type { ViewMode } from '../ui/ModeToggle'
@@ -33,12 +33,16 @@ export function TabletSidebar({ active, onTab, persistent, open, onClose, ground
 }) {
   const { clock, market } = useMarketLabel()
 
-  // Drawer: close on Escape (hardware keyboards) and lock the page behind it.
+  // Drawer: close on Escape (hardware keyboards); move focus into the drawer on
+  // open and back to whatever opened it on close. (App locks the page scroll.)
+  const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (persistent || !open) return
+    const prev = document.activeElement as HTMLElement | null
+    closeRef.current?.focus({ preventScroll: true })
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => { window.removeEventListener('keydown', onKey); prev?.focus?.({ preventScroll: true }) }
   }, [persistent, open, onClose])
 
   const pick = (id: TabId) => { onTab(id); if (!persistent) onClose() }
@@ -61,7 +65,7 @@ export function TabletSidebar({ active, onTab, persistent, open, onClose, ground
           <span style={{ fontSize: 17, fontWeight: 500, letterSpacing: '-0.005em', whiteSpace: 'nowrap' }}>Financial Dashboard</span>
           <span style={{ ...mono, fontSize: 11, color: 'var(--fd-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={updatedTitle}>{market}</span>
         </span>
-        {!persistent && <IconButton icon={X} label="Close menu" onClick={onClose} />}
+        {!persistent && <IconButton ref={closeRef} icon={X} label="Close menu" onClick={onClose} />}
       </div>
 
       <div ref={listRef} className="fd-noscroll" style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '4px 0 12px' }}>
@@ -166,11 +170,11 @@ export function TabletTopBar({ active, showMenu, onMenu, mode, onMode, onFind, o
   )
 }
 
-function IconButton({ icon: Icon, label, onClick, disabled, spin, bordered }: {
-  icon: LucideIcon; label: string; onClick: () => void; disabled?: boolean; spin?: boolean; bordered?: boolean
+function IconButton({ icon: Icon, label, onClick, disabled, spin, bordered, ref }: {
+  icon: LucideIcon; label: string; onClick: () => void; disabled?: boolean; spin?: boolean; bordered?: boolean; ref?: Ref<HTMLButtonElement>
 }) {
   return (
-    <button onClick={onClick} disabled={disabled} aria-label={label} title={label} className="fd-press" style={{
+    <button ref={ref} onClick={onClick} disabled={disabled} aria-label={label} title={label} className="fd-press" style={{
       width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
       border: bordered ? '1px solid var(--fd-hairline)' : 'none', background: 'transparent', color: 'var(--fd-ink)', cursor: 'pointer',
       // keep a disabled spinner readable

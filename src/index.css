@@ -338,8 +338,6 @@ html[data-device="tablet"] .fd-tablet-main {
   overscroll-behavior-y: contain;
   padding-right: env(safe-area-inset-right);
   padding-bottom: env(safe-area-inset-bottom);
-  container-type: inline-size;
-  container-name: fdmain;
 }
 
 /* No 300ms delay / double-tap zoom on controls; no text selection or
@@ -391,25 +389,56 @@ html[data-device="tablet"] :is(div, section):has(> table) {
   max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
 }
 html[data-device="tablet"] .bb-table td, html[data-device="tablet"] .bb-table th { padding-right: 16px; }
+/* Grid-based "tables" opt in with .fd-hscroll: keep a readable minimum width and scroll sideways. */
+html[data-device="tablet"] .fd-hscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+html[data-device="tablet"] .fd-hscroll > * { min-width: 720px; }
 
-/* ── Layout at iPad content widths (portrait ≈ 770px, landscape ≈ 870–1040px) ─ */
-@container fdmain (max-width: 1100px) {
+/* ── Layout at iPad content widths ─────────────────────────────────────────
+   Content column = viewport in portrait (drawer nav), viewport − 264px sidebar
+   in landscape. Viewport media queries (not container queries: container-type
+   on the scroller would re-anchor position:fixed overlays to it).
+   "≤1100px content": any portrait, or landscape narrower than 1364px.
+   "≤960px content":  any portrait, or landscape narrower than 1224px.        */
+@media (orientation: portrait), (max-width: 1363px) {
   html[data-device="tablet"] .fd-hero-h1 { font-size: 64px !important; }
   /* KPI strips with many tiles wrap to rows of 3 instead of truncating values. */
-  html[data-device="tablet"] .fd-kpis:is([data-n="4"], [data-n="5"], [data-n="6"], [data-n="7"], [data-n="8"]) {
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)) !important;
+  html[data-device="tablet"] .fd-kpis:is([data-n="5"], [data-n="6"], [data-n="7"], [data-n="8"], [data-n="9"]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     border-bottom: none !important;
   }
-  html[data-device="tablet"] .fd-kpis > * { border-bottom: 1px solid var(--fd-hairline); padding-top: 24px !important; padding-bottom: 24px !important; }
+  html[data-device="tablet"] .fd-kpis:is([data-n="5"], [data-n="6"], [data-n="7"], [data-n="8"], [data-n="9"]) > * { border-bottom: 1px solid var(--fd-hairline); padding-top: 24px !important; padding-bottom: 24px !important; }
   html[data-device="tablet"] .fd-tilegrid:is([data-cols="4"], [data-cols="5"], [data-cols="6"]) {
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)) !important;
   }
 }
-@container fdmain (max-width: 960px) {
+@media (orientation: portrait), (max-width: 1223px) {
+  html[data-device="tablet"] .fd-kpis[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; border-bottom: none !important; }
+  html[data-device="tablet"] .fd-kpis[data-n="4"] > * { border-bottom: 1px solid var(--fd-hairline); padding-top: 24px !important; padding-bottom: 24px !important; }
   /* Hero + decision plane stack; the plane spans the full width below. */
   html[data-device="tablet"] .fd-hero-split { grid-template-columns: 1fr !important; gap: 32px !important; }
   html[data-device="tablet"] .fd-hero-split.fd-hero[style*="calc(-1"] { gap: 0 !important; }
   /* Main + rail stack into one column. */
   html[data-device="tablet"] .fd-mainrail { grid-template-columns: minmax(0, 1fr) !important; gap: 48px !important; }
+  /* Large full-precision values in narrow columns scale with the viewport instead of colliding. */
+  html[data-device="tablet"] .fd-fit-value { font-size: clamp(26px, 3.6vw, 40px) !important; }
+  /* Side-by-side pairs that opt in stack on narrow iPad layouts. */
+  html[data-device="tablet"] .fd-stack-narrow { grid-template-columns: minmax(0, 1fr) !important; }
   html[data-device="tablet"] .fd-hero-h1 { font-size: 60px !important; }
+}
+
+/* Generic touch sizing for buttons inside the content. Padded buttons grow to
+   44px; zero-padding text links ("Overview →", "Detail") keep their layout and
+   get an invisible 44px-tall hit area instead. */
+html[data-device="tablet"] main button:not([style*="padding: 0px"]):not(.fd-info-btn),
+html[data-device="tablet"] main [role="button"] { min-height: 44px; }
+html[data-device="tablet"] main :is(button[style*="padding: 0px"], button.fd-link):not(.fd-info-btn):not([style*="position: absolute"]) { position: relative; }
+html[data-device="tablet"] main :is(button[style*="padding: 0px"], button.fd-link):not(.fd-info-btn):not([style*="position: absolute"])::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%);
+}
+/* WebKit ignores height on native menulists; draw our own so selects can be 44px. */
+html[data-device="tablet"] select {
+  -webkit-appearance: none; appearance: none; border-radius: 0;
+  padding-right: 32px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23808080' stroke-width='1.6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 12px center !important;
 }

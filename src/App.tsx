@@ -326,7 +326,7 @@ function Dashboard() {
   }
 
   // Pull-to-refresh on the tablet scroller → the same refresh as the button.
-  const ptr = usePullToRefresh(mainRef, () => { void handleRefresh() }, { enabled: tablet, busy: isRefreshing })
+  const ptr = usePullToRefresh(mainRef, () => { void handleRefresh() }, { enabled: tablet && !drawerOpen, busy: isRefreshing })
 
   const handleSchwabConnected = useCallback(() => {
     setSchwabPromptHidden(false)
@@ -444,7 +444,7 @@ function Dashboard() {
           schwabLive={schwabLive} onSchwabReconnect={onSchwabReconnect} updatedTitle={updatedTitle}
         />
       }>
-        <main ref={mainRef} className="fd-tablet-main" style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+        <main ref={mainRef} className="fd-tablet-main" style={{ flex: 1, minWidth: 0, overflowY: !sidebarPersistent && drawerOpen ? 'hidden' : 'auto' }}>
           <TabletTopBar
             active={activeTab} showMenu={!sidebarPersistent} onMenu={() => setDrawerOpen(true)}
             mode={mode} onMode={setMode}

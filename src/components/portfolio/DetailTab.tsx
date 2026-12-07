@@ -202,7 +202,7 @@ export function DetailTab({ data }: Props) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Label>{a.label}</Label><span style={{ fontSize: 13, ...muted }}>{share.toFixed(1)}%</span>
               </div>
-              <span style={{ fontSize: 40, fontWeight: 500, letterSpacing: '-0.01em', lineHeight: 1 }}>{fmtMoneyFull(a.totalValue)}</span>
+              <span className="fd-fit-value" style={{ fontSize: 40, fontWeight: 500, letterSpacing: '-0.01em', lineHeight: 1 }}>{fmtMoneyFull(a.totalValue)}</span>
               <span style={{ fontSize: 14 }}>
                 <span style={{ color: gain(a.dayChg), fontWeight: 500 }}>{signedMoney(a.dayChg, fmtFull)}</span>
                 <span style={muted}> today · {a.reinvested ? 'reinvested' : 'income'} {fmtFull(a.income)}/yr</span>
@@ -219,7 +219,8 @@ export function DetailTab({ data }: Props) {
           main={<>
             <WsSection id="pf_holdings" value={String(holdings.length)} status={outOfBand > 0 ? 'watch' : 'ok'}>
             <Section title="Holdings" meta="Sorted by weight · all accounts">
-              <div>
+              {/* fd-hscroll: on iPad the grid scrolls sideways instead of widening the page */}
+              <div className="fd-hscroll">
                 <div style={{ display: 'grid', gridTemplateColumns: HOLD_COLS, gap: 12, padding: '10px 0', borderTop: '2px solid var(--fd-rule)', borderBottom: '1px solid var(--fd-hairline)', ...mono, ...muted }}>
                   <span>Symbol</span><span>Weight</span><span style={{ textAlign: 'right' }}>Value</span><span style={{ textAlign: 'right' }}>Today</span>
                   <span style={{ textAlign: 'right' }}>P&amp;L</span><span style={{ textAlign: 'right' }}>Yield</span><span>Fund health</span>

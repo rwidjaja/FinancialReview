@@ -646,7 +646,7 @@ export function TaxTab({ data }: Props) {
         <SectionHeader title="Portfolio tax scores" />
 
         {/* Personal info + scores */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <div className="fd-stack-narrow" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <PersonalInfo tx={tx} />
           <PortfolioScores tx={tx} bktColor={bktColor} />
         </div>

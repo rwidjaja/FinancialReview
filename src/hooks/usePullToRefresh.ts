@@ -30,9 +30,13 @@ export function usePullToRefresh(
     if (!el || !enabled) return
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1 || el.scrollTop > 0 || busyRef.current) { start.current = null; return }
-      // Ignore drags that begin inside a horizontally scrollable table / chart strip or a dialog.
+      // Ignore drags that begin inside a dialog (or anything marked data-no-ptr).
       const t = e.target as HTMLElement | null
       if (t?.closest('[role="dialog"], [data-no-ptr]')) { start.current = null; return }
+      // A nested vertical scroller that isn't at its top owns this drag.
+      for (let n = t; n && n !== el; n = n.parentElement) {
+        if (n.scrollTop > 0 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) { start.current = null; return }
+      }
       start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
       active.current = false
       dist.current = 0
