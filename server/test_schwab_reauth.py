@@ -114,6 +114,24 @@ class TestFlow(Base):
         info = saf.token_info(self.tok)
         self.assertEqual(info["created_at"], data["creation_timestamp"])
 
+    def test_old_link_state_mismatch(self):
+        url = REDIRECT + "/?code=abc&state=OTHER"
+        ctx = FakeCtx()
+        ctx.state = "mine"
+        with self.assertRaises(saf.AuthFlowError) as cm:
+            saf.exchange_received_url(CREDS, ctx, url, self.tok)
+        self.assertIn("older login link", str(cm.exception))
+        self.assertFalse(os.path.exists(self.tok))
+
+    def test_mismatching_state_exception_mapped(self):
+        class MismatchingStateException(Exception):
+            pass
+        with mock.patch.object(FAKE, "client_from_received_url",
+                               side_effect=MismatchingStateException("x")):
+            with self.assertRaises(saf.AuthFlowError) as cm:
+                saf.exchange_received_url(CREDS, FakeCtx(), GOOD_URL, self.tok)
+        self.assertIn("older login link", str(cm.exception))
+
     def test_failed_write_keeps_old_token(self):
         open(self.tok, "w").write('{"old": 1}')
         with mock.patch("os.replace", side_effect=OSError("boom")):
@@ -215,6 +233,21 @@ class TestClient(Base):
         self.assertIsNone(st["error"])
         self.assertIsNone(sc._auth_ctx)
 
+    def test_status_hot_reloads_and_no_spurious_push(self):
+        sc._print_auth_instructions("dead")
+        sc._needs_auth_since = time.time() - 5
+        json.dump({"creation_timestamp": int(time.time()), "token": {}}, open(self.tok, "w"))
+        self.assertFalse(sc.auth_status()["needs_auth"])
+
+    def test_duplicate_complete_is_idempotent(self):
+        sc.start_reauth()
+        ok, _ = sc.complete_reauth(GOOD_URL)
+        self.assertTrue(ok)
+        ok, st = sc.complete_reauth(GOOD_URL)
+        self.assertTrue(ok)
+        self.assertIsNone(st["error"])
+        self.assertFalse(st["needs_auth"])
+
     def test_hot_reload_on_mtime(self):
         json.dump({"creation_timestamp": 1, "token": {}}, open(self.tok, "w"))
         os.utime(self.tok, (time.time() - 100, time.time() - 100))
@@ -229,23 +262,39 @@ class TestClient(Base):
 
 class TestWarnings(unittest.TestCase):
     def test_import_warnings_suppressed(self):
-        code = (
-            "import sys,types,warnings\n"
-            "warnings.simplefilter('default')\n"
-            "import schwab_auth_flow\n"
-            "m=types.ModuleType('schwab')\n"
-            "src='import warnings\\nwarnings.warn(\"schwab-py 2.0 coming\", FutureWarning)\\n'\n"
-            "exec(compile(src,'schwab/__init__.py','exec'), m.__dict__)\n"
-            "a=types.ModuleType('authlib.integrations.httpx_client')\n"
-            "src2='import warnings\\nwarnings.warn(\"The httpx module is deprecated; use httpx2\", DeprecationWarning)\\n'\n"
-            "exec(compile(src2,'authlib/integrations/httpx_client/__init__.py','exec'), a.__dict__)\n"
-            "warnings.warn('unrelated', FutureWarning)\n")
+        # Fake authlib reproduces the real authlib.deprecate behaviour:
+        # simplefilter("always", AuthlibDeprecationWarning) at import time.
+        root = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        def w(path, text):
+            os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
+            with open(os.path.join(root, path), "w") as f:
+                f.write(text)
+        w("authlib/__init__.py", "")
+        w("authlib/deprecate.py",
+          "import warnings\nclass AuthlibDeprecationWarning(DeprecationWarning): pass\n"
+          "warnings.simplefilter('always', AuthlibDeprecationWarning)\n")
+        w("authlib/integrations/__init__.py", "")
+        w("authlib/integrations/httpx_client.py",
+          "import warnings\nfrom authlib.deprecate import AuthlibDeprecationWarning\n"
+          "warnings.warn('The httpx module is deprecated; please use httpx2 instead', "
+          "AuthlibDeprecationWarning)\n"
+          "warnings.warn('other authlib notice', AuthlibDeprecationWarning)\n")
+        w("schwab/__init__.py",
+          "import warnings\nwarnings.warn('schwab-py 2.0 coming', FutureWarning)\n")
+        code = ("import warnings\nwarnings.simplefilter('default')\n"
+                "import schwab_auth_flow\nimport schwab\n"
+                "import authlib.integrations.httpx_client\n"
+                "warnings.warn('unrelated', FutureWarning)\n")
         import subprocess
+        here = os.path.dirname(os.path.abspath(__file__))
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                           cwd=os.path.dirname(os.path.abspath(__file__)))
+                           cwd=here, env={**os.environ, "PYTHONPATH": root + os.pathsep + here})
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("2.0", r.stderr)
-        self.assertNotIn("httpx", r.stderr)
-        self.assertIn("unrelated", r.stderr)  # not a blanket ignore
+        self.assertNotIn("module is deprecated", r.stderr)
+        self.assertIn("other authlib notice", r.stderr)  # narrow, not blanket
+        self.assertIn("unrelated", r.stderr)
 
 
 class TestPush(Base):
@@ -293,6 +342,14 @@ class TestPush(Base):
         self.assertFalse(pn.check_schwab_login(self.NIGHT))
         self.assertEqual(self.sent, [])
         self.assertTrue(pn.check_schwab_login(self.DAY))   # retried later
+
+    def test_no_expired_push_after_external_renewal(self):
+        self._token(8)
+        sc._print_auth_instructions("dead")
+        sc._needs_auth_since = time.time() - 5
+        self._token(0)                    # CLI renewal, mtime now
+        self.assertFalse(pn.check_schwab_login(self.DAY))
+        self.assertEqual(self.sent, [])
 
     def test_never_raises(self):
         with mock.patch.object(sc, "auth_status", side_effect=RuntimeError("x")):

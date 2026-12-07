@@ -299,6 +299,7 @@ def _expire_stale_ctx_locked() -> None:
 
 def auth_status() -> Dict[str, Any]:
     """Snapshot of the re-auth state for /api/schwab/auth."""
+    _hot_reload_if_renewed()
     with _auth_state_lock:
         _expire_stale_ctx_locked()
         st = dict(_auth_state)
@@ -353,6 +354,14 @@ def complete_reauth(received_url: str):
             expired = True
         else:
             expired = False
+    if ctx is None and not expired and not _auth_state["needs_auth"]:
+        try:
+            import schwab_auth_flow as _s2
+            info = _s2.token_info(_token_path())
+        except Exception:
+            info = None
+        if info and info["seconds_left"] > 0:
+            return True, auth_status()   # duplicate /complete after success: idempotent
     if ctx is None:
         msg = ("The login link expired — start the reconnect again." if expired
                else "Start the reconnect first.")
@@ -393,12 +402,30 @@ def complete_reauth(received_url: str):
     return True, auth_status()
 
 
-def _token_renewed_externally() -> bool:
-    """True if the token file changed after needs_auth was set (cheap stat)."""
+def _hot_reload_if_renewed() -> bool:
+    """If needs_auth is set and the token file was rewritten since (e.g. CLI
+    re-auth over SSH), clear needs_auth and any pending web attempt. Cheap stat,
+    no Schwab call. Returns True if the flag was cleared."""
+    global _auth_ctx
+    if not _auth_state["needs_auth"]:
+        return False
     try:
-        return os.stat(_token_path()).st_mtime > _needs_auth_since
+        renewed = os.stat(_token_path()).st_mtime > _needs_auth_since
     except Exception:
         return False
+    if not renewed:
+        return False
+    with _auth_state_lock:
+        if not _auth_state["needs_auth"]:
+            return False
+        _auth_state["needs_auth"] = False
+        _auth_state["reason"] = None
+        _auth_state["in_progress"] = False
+        _auth_state["auth_url"] = None
+        _auth_state["error"] = None
+        _auth_ctx = None
+    clear_caches()
+    return True
 
 
 def _patch_token_expiry(token_file: str) -> None:
@@ -444,17 +471,8 @@ def get_client(force_reload: bool = False):
     if _auth_state["needs_auth"]:
         # Dead refresh token — don't retry until a re-auth succeeds, unless the
         # token file was rewritten since (e.g. CLI re-auth over SSH).
-        if not _token_renewed_externally():
+        if not _hot_reload_if_renewed():
             return None
-        global _auth_ctx
-        with _auth_state_lock:
-            _auth_state["needs_auth"] = False
-            _auth_state["reason"] = None
-            _auth_state["in_progress"] = False
-            _auth_state["auth_url"] = None
-            _auth_state["error"] = None
-            _auth_ctx = None
-        clear_caches()
 
     with _client_lock:
         # Re-check now that we hold the lock: another thread may have just

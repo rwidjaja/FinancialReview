@@ -63,7 +63,7 @@ def main():
         print("3. Copy the FULL URL from the address bar and paste it below, promptly.\n")
         received = input("Pasted URL: ").strip()
         flow.exchange_received_url(creds, ctx, received, token_path)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         print("\nAborted.")
         sys.exit(0)
     except flow.AuthFlowError as e:
@@ -84,8 +84,12 @@ def main():
     except Exception as e:
         print(f"(Could not list accounts: {type(e).__name__})")
     print("\nThe running dashboard will pick up the new token automatically")
-    print("(within about a minute / on its next request). No restart needed.")
+    print("on its next status check or request. No restart needed.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print("\nAborted (no input).")
+        sys.exit(1)

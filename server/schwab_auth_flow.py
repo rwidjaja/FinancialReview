@@ -25,10 +25,21 @@ from urllib.parse import urlparse, parse_qs
 # blanket ignore, so unrelated warnings still show.
 warnings.filterwarnings("ignore", category=FutureWarning, module=r"schwab(\.|$)")
 warnings.filterwarnings("ignore", message=r".*schwab.*2\.0.*", category=FutureWarning)
-warnings.filterwarnings("ignore", message=r"The httpx module is deprecated.*",
-                        module=r"authlib(\.|$)")
+# authlib.deprecate runs warnings.simplefilter("always", AuthlibDeprecationWarning)
+# at import, which would land ahead of our filter. Import it first so our
+# (narrow, message-specific) filter is inserted in front of it.
+try:
+    import authlib.deprecate as _authlib_deprecate
+    warnings.filterwarnings("ignore", category=_authlib_deprecate.AuthlibDeprecationWarning,
+                            message=r"The httpx module is deprecated.*")
+except ImportError:
+    warnings.filterwarnings("ignore", message=r"The httpx module is deprecated.*")
 
 REFRESH_TOKEN_LIFETIME_S = 7 * 86400
+
+
+_OLD_LINK_MSG = ("This URL is from an older login link — use the newest link "
+                 "(or tap New link) and log in again.")
 
 
 class AuthFlowError(Exception):
@@ -90,6 +101,10 @@ def exchange_received_url(creds: dict, ctx, received_url: str, token_path: str) 
     file is untouched unless Schwab accepts the code.
     """
     url = validate_received_url(received_url, creds["redirect_uri"])
+    qs_state = parse_qs(urlparse(url).query).get("state")
+    ctx_state = getattr(ctx, "state", None)
+    if qs_state and ctx_state and qs_state[0] != ctx_state:
+        raise AuthFlowError(_OLD_LINK_MSG)
     import schwab.auth as auth
 
     def _write(token, *args, **kwargs):
@@ -99,6 +114,8 @@ def exchange_received_url(creds: dict, ctx, received_url: str, token_path: str) 
         client = auth.client_from_received_url(
             creds["app_key"], creds["app_secret"], ctx, url, _write)
     except Exception as e:
+        if type(e).__name__ == "MismatchingStateException":
+            raise AuthFlowError(_OLD_LINK_MSG) from None
         # Deliberately do not echo the exception: it may embed the URL/code.
         raise AuthFlowError(
             "Schwab rejected the login code. Codes expire within about 30 seconds to a few "
