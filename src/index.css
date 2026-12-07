@@ -317,3 +317,99 @@ input[type="range"] { accent-color: var(--fd-accent); }
 .fd-find-input::placeholder { font-family: var(--font-sans); font-size: 20px; letter-spacing: 0; text-transform: none; }
 .fd-ws-scroll { scrollbar-width: thin; }
 @media (max-width: 1200px) { .fd-hide-narrow { display: none; } }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Touch tablet (iPad) — html[data-device="tablet"], set by hooks/useDevice.ts
+   for a coarse-pointer, no-hover device ≥700px wide. Desktop never carries the
+   attribute, so nothing below can change it. Most components style inline, so
+   overrides here need !important.
+   ───────────────────────────────────────────────────────────────────────────── */
+html[data-device="tablet"] {
+  --fd-gutter: 32px;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-device="tablet"], html[data-device="tablet"] body {
+  overscroll-behavior: none;          /* the page itself never rubber-bands; <main> scrolls */
+}
+html[data-device="tablet"] body { background: var(--fd-page); }
+html[data-device="tablet"] .fd-tablet-main {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  container-type: inline-size;
+  container-name: fdmain;
+}
+
+/* No 300ms delay / double-tap zoom on controls; no text selection or
+   long-press callout on navigation chrome. */
+html[data-device="tablet"] :is(button, a, [role="tab"], [role="button"], select, label, summary) { touch-action: manipulation; }
+html[data-device="tablet"] .fd-chrome,
+html[data-device="tablet"] .fd-chrome *,
+html[data-device="tablet"] :is(button, [role="tab"], [role="button"]) {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+html[data-device="tablet"] img, html[data-device="tablet"] svg { -webkit-touch-callout: none; }
+
+/* Hover styles stick after a tap on iOS — neutralise the decorative ones and
+   give a pressed state instead. */
+html[data-device="tablet"] .fd-tab:hover, html[data-device="tablet"] .fd-link:hover,
+html[data-device="tablet"] .fd-ws-row:hover .fd-ws-title, html[data-device="tablet"] .fd-ws-next:hover .fd-ws-title { text-decoration: none; }
+html[data-device="tablet"] .fd-row:hover, html[data-device="tablet"] .bb-row-hover:hover,
+html[data-device="tablet"] .bb-table tr:hover td { background: transparent; }
+html[data-device="tablet"] .fd-ws-fill:hover:not(:disabled) { background: transparent; }
+html[data-device="tablet"] .fd-press { transition: background-color 120ms var(--ease), opacity 120ms var(--ease); }
+html[data-device="tablet"] .fd-press:active:not(:disabled),
+html[data-device="tablet"] .fd-ws-fill:active:not(:disabled),
+html[data-device="tablet"] .fd-ghost:active:not(:disabled),
+html[data-device="tablet"] .fd-ws-row:active:not(:disabled),
+html[data-device="tablet"] .fd-row:active { background: var(--fd-card) !important; }
+html[data-device="tablet"] .fd-primary:active:not(:disabled) { opacity: .8; }
+
+/* ── Hit targets ≥44px ─────────────────────────────────────────────────── */
+html[data-device="tablet"] .fd-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+html[data-device="tablet"] .fd-seg::-webkit-scrollbar { display: none; }
+html[data-device="tablet"] .fd-seg > button,
+html[data-device="tablet"] [role="tablist"] > [role="tab"] { min-height: 44px !important; flex-shrink: 0; align-items: center !important; }
+html[data-device="tablet"] .fd-ghost, html[data-device="tablet"] .fd-primary,
+html[data-device="tablet"] .fd-ws-fill { min-height: 44px !important; }
+html[data-device="tablet"] .fd-ws-row { min-height: 44px; }
+html[data-device="tablet"] select, html[data-device="tablet"] .fd-input,
+html[data-device="tablet"] .fd-ws-filter,
+html[data-device="tablet"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px; font-size: 16px !important; /* ≥16px stops iOS zoom-on-focus */ }
+html[data-device="tablet"] input[type="checkbox"], html[data-device="tablet"] input[type="radio"] { width: 22px; height: 22px; }
+html[data-device="tablet"] input[type="range"] { min-height: 44px; }
+/* Clickable table rows (inline cursor:pointer) get a 44px row height. */
+html[data-device="tablet"] tr[style*="cursor: pointer"] > td { height: 48px; }
+/* Small inline ⓘ buttons: expand the tappable area without moving layout. */
+html[data-device="tablet"] .fd-info-btn { position: relative; }
+html[data-device="tablet"] .fd-info-btn::after { content: ""; position: absolute; inset: -14px; }
+
+/* ── Tables scroll inside their own box instead of widening the page ───── */
+html[data-device="tablet"] :is(div, section):has(> table) {
+  max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+}
+html[data-device="tablet"] .bb-table td, html[data-device="tablet"] .bb-table th { padding-right: 16px; }
+
+/* ── Layout at iPad content widths (portrait ≈ 770px, landscape ≈ 870–1040px) ─ */
+@container fdmain (max-width: 1100px) {
+  html[data-device="tablet"] .fd-hero-h1 { font-size: 64px !important; }
+  /* KPI strips with many tiles wrap to rows of 3 instead of truncating values. */
+  html[data-device="tablet"] .fd-kpis:is([data-n="4"], [data-n="5"], [data-n="6"], [data-n="7"], [data-n="8"]) {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)) !important;
+    border-bottom: none !important;
+  }
+  html[data-device="tablet"] .fd-kpis > * { border-bottom: 1px solid var(--fd-hairline); padding-top: 24px !important; padding-bottom: 24px !important; }
+  html[data-device="tablet"] .fd-tilegrid:is([data-cols="4"], [data-cols="5"], [data-cols="6"]) {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)) !important;
+  }
+}
+@container fdmain (max-width: 960px) {
+  /* Hero + decision plane stack; the plane spans the full width below. */
+  html[data-device="tablet"] .fd-hero-split { grid-template-columns: 1fr !important; gap: 32px !important; }
+  html[data-device="tablet"] .fd-hero-split.fd-hero[style*="calc(-1"] { gap: 0 !important; }
+  /* Main + rail stack into one column. */
+  html[data-device="tablet"] .fd-mainrail { grid-template-columns: minmax(0, 1fr) !important; gap: 48px !important; }
+  html[data-device="tablet"] .fd-hero-h1 { font-size: 60px !important; }
+}

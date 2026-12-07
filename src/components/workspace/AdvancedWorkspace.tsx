@@ -19,8 +19,10 @@ import { WorkspaceContext, type AdvLayout, type SectionInfo, type SubTabState, t
 import { SECTION_REGISTRY, SUBTAB_REGISTRY, type SectionMeta, type SubTabMeta } from './registry'
 import type { TabId } from '../layout/AppHeader'
 import { STATUS_FILL, Segmented, mono, muted, type Status } from '../ui/primitives'
+import { useDevice } from '../../hooks/useDevice'
 
 const HEADER_OFFSET = 137   // sticky header (113) + 24
+const TABLET_HEADER_OFFSET = 93   // iPad top bar (69) + 24
 
 export interface RailEntry extends SectionMeta {
   mounted: boolean
@@ -144,6 +146,12 @@ export function AdvancedWorkspace({ tab, requestedId, onActive, layout, onLayout
     [layout, page],
   )
 
+  // iPad: shorter top bar; the rail shows only when the content column is wide
+  // enough (iPad Pro 12.9" landscape) — otherwise the native section picker.
+  const device = useDevice()
+  const tablet = device.kind === 'tablet'
+  const headerOffset = tablet ? TABLET_HEADER_OFFSET : HEADER_OFFSET
+
   // ── Selection / navigation ────────────────────────────────────────────────
   const mainColRef = useRef<HTMLDivElement>(null)
   const pendingScroll = useRef<string | null>(null)
@@ -181,7 +189,7 @@ export function AdvancedWorkspace({ tab, requestedId, onActive, layout, onLayout
       const firstOfPage = layout === 'focus' && page?.items[0]?.id === id
       if (id === '__top' || firstOfPage) {
         const top = mainColRef.current?.getBoundingClientRect().top
-        if (top != null && top < HEADER_OFFSET) sc.scrollBy({ top: top - HEADER_OFFSET })
+        if (top != null && top < headerOffset) sc.scrollBy({ top: top - headerOffset })
       } else {
         const el = document.getElementById(`sec-${id}`)
         if (el) sc.scrollBy({ top: el.getBoundingClientRect().top - 140 })
@@ -236,7 +244,8 @@ export function AdvancedWorkspace({ tab, requestedId, onActive, layout, onLayout
   }, [layout, spyId, onActive])
 
   const highlighted = spyId && (layout === 'scroll' || page?.items.some(e => e.id === spyId)) ? spyId : activeId
-  const narrow = useMediaQuery('(max-width: 900px)')
+  const narrowViewport = useMediaQuery('(max-width: 900px)')
+  const narrow = narrowViewport || (tablet && device.width < 1300)
 
   const focusSection = useCallback((id: string) => { onActive(id); pendingScroll.current = id }, [onActive])
   const titleFor = useCallback((id: string) => entries.find(e => e.id === id)?.title, [entries])
@@ -260,7 +269,7 @@ export function AdvancedWorkspace({ tab, requestedId, onActive, layout, onLayout
         : { display: 'grid', gridTemplateColumns: '288px minmax(0,1fr)', gap: 48, alignItems: 'start', padding: '32px 0 64px' }}>
         {narrow
           ? <RailSelect entries={entries.filter(e => e.inScope)} activeId={highlighted} onSelect={select} />
-          : <Rail entries={entries} activeId={highlighted} activeGroup={layout === 'focus' ? page?.group : undefined}
+          : <Rail top={headerOffset} entries={entries} activeId={highlighted} activeGroup={layout === 'focus' ? page?.group : undefined}
               onSelect={select} onGroup={g => { const i = pages.findIndex(p => p.group === g); if (i >= 0) goPage(i) }}
               layout={layout} onLayout={onLayout} railValues={railValues} onOpenFind={onOpenFind}
               subDefs={subDefs} currentSub={subTabs?.current} subBadges={subTabs?.badges} onSub={selectSub} />}
@@ -336,8 +345,8 @@ function groupBy<T extends { group: string }>(list: T[]): [string, T[]][] {
   return [...m.entries()]
 }
 
-function Rail({ entries, activeId, activeGroup, onSelect, onGroup, layout, onLayout, railValues, onOpenFind, subDefs, currentSub, subBadges, onSub }: {
-  entries: RailEntry[]; activeId: string | null; activeGroup?: string; onSelect: (e: RailEntry) => void; onGroup: (group: string) => void
+function Rail({ top, entries, activeId, activeGroup, onSelect, onGroup, layout, onLayout, railValues, onOpenFind, subDefs, currentSub, subBadges, onSub }: {
+  top: number; entries: RailEntry[]; activeId: string | null; activeGroup?: string; onSelect: (e: RailEntry) => void; onGroup: (group: string) => void
   layout: AdvLayout; onLayout: (l: AdvLayout) => void; railValues: boolean; onOpenFind: (q?: string) => void
   subDefs?: SubTabMeta[]; currentSub?: string; subBadges?: Record<string, string | number | undefined>; onSub: (id: string) => void
 }) {
@@ -352,7 +361,7 @@ function Rail({ entries, activeId, activeGroup, onSelect, onGroup, layout, onLay
   const total = scope.length
   return (
     <nav aria-label="On this tab" style={{
-      position: 'sticky', top: HEADER_OFFSET, maxHeight: `calc(100vh - ${HEADER_OFFSET + 24}px)`,
+      position: 'sticky', top, maxHeight: `calc(100vh - ${top + 24}px)`,
       display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0,
     }}>
       {subDefs && subDefs.length > 0 && (

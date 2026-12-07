@@ -7,6 +7,9 @@ import { AlertNotification } from './components/alerts/AlertNotification'
 import { AdvancedWorkspace } from './components/workspace/AdvancedWorkspace'
 import { FindPalette } from './components/workspace/FindPalette'
 import type { AdvLayout } from './components/workspace/context'
+import { TabletSidebar, TabletTopBar, PullIndicator, TabletFrame } from './components/layout/TabletShell'
+import { useDevice } from './hooks/useDevice'
+import { usePullToRefresh } from './hooks/usePullToRefresh'
 
 // Tab components are lazy-loaded so each tab becomes its own chunk instead of
 // shipping the entire app in one bundle.
@@ -86,7 +89,7 @@ function RefreshBanner({ status }: { status: ServerStatus | undefined }) {
   const step = status?.step    ?? 'Refreshing…'
   const elapsed = status?.elapsed ?? 0
   return (
-    <div style={{ padding: '10px 48px 8px', borderBottom: '1px solid var(--fd-hairline)' }}>
+    <div style={{ padding: '10px var(--fd-gutter, 48px) 8px', borderBottom: '1px solid var(--fd-hairline)' }}>
       <ProgressBar pct={pct} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, ...mono, color: 'var(--fd-muted)' }}>
         <span>{step}</span>
@@ -146,6 +149,15 @@ function Dashboard() {
     try { localStorage.setItem('ground', ground) } catch { /* private mode */ }
   }, [ground])
   const mainRef = useRef<HTMLElement>(null)
+
+  // iPad / touch tablet gets its own chrome (sidebar + top bar); desktop keeps
+  // AppHeader exactly as before. Gate is input-based — see hooks/useDevice.ts.
+  const device = useDevice()
+  const tablet = device.kind === 'tablet'
+  // Persistent sidebar in landscape when there is room; portrait = drawer.
+  const sidebarPersistent = tablet && device.landscape && device.width >= 960
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
   // Advanced workspace (design_handoff_advanced_workspace): focus/scroll
   // layout, last section per tab, and the global Find palette.
@@ -313,6 +325,9 @@ function Dashboard() {
     try { await refresh() } finally { setIsRefreshing(false) }
   }
 
+  // Pull-to-refresh on the tablet scroller → the same refresh as the button.
+  const ptr = usePullToRefresh(mainRef, () => { void handleRefresh() }, { enabled: tablet, busy: isRefreshing })
+
   const handleSchwabConnected = useCallback(() => {
     setSchwabPromptHidden(false)
     void handleRefresh()
@@ -322,20 +337,7 @@ function Dashboard() {
   // Hard connection error (non-503, non-loading)
   const isHardError = !!error && !data && !serverLoading
 
-  return (
-    <ViewModeContext.Provider value={[mode, setMode]}>
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <main ref={mainRef} style={{ flex: 1, overflowY: 'auto' }}>
-      <AppHeader
-        active={activeTab} onTab={handleTabChange}
-        mode={mode} onMode={setMode}
-        ground={ground} onGround={() => setGround(g => (g === 'dark' ? 'light' : 'dark'))}
-        updatedTitle={data?.timestamp ? `Data updated ${data.timestamp}` : undefined}
-        schwabLive={data?.schwab_status ? data.schwab_status === 'live' : undefined}
-        onRefresh={handleRefresh} isRefreshing={isRefreshing}
-        onFind={() => openFind()}
-        onSchwabReconnect={schwabNeedsAuth ? () => setSchwabPromptHidden(false) : undefined}
-      />
+  const body = (<>
 
       {/* Schwab token expired mid-session — prompt for a browser re-login */}
       {schwabAuth && schwabNeedsAuth && !schwabPromptHidden && (
@@ -363,7 +365,7 @@ function Dashboard() {
         />
       )}
 
-      <div style={{ maxWidth: 1440, margin: '0 auto', padding: '0 48px', minHeight: 'calc(100% - 200px)' }}>
+      <div className="fd-content" style={{ maxWidth: 1440, margin: '0 auto', padding: '0 var(--fd-gutter, 48px)', minHeight: 'calc(100% - 200px)' }}>
         {/* Initial loading screen with progress */}
         {serverLoading && <LoadingScreen status={serverStatus} />}
 
@@ -418,12 +420,59 @@ function Dashboard() {
         })()}
       </div>
 
-      <footer style={{ maxWidth: 1440, margin: '0 auto', padding: '0 48px' }}>
+      <footer style={{ maxWidth: 1440, margin: '0 auto', padding: '0 var(--fd-gutter, 48px)' }}>
         <div style={{ borderTop: '1px solid var(--fd-hairline)', padding: '20px 0 28px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <PaletteBar />
         <span style={{ ...mono, color: 'var(--fd-muted)' }}>Schwab · yfinance · local engine</span>
         </div>
       </footer>
+  </>)
+
+  const onGround = () => setGround(g => (g === 'dark' ? 'light' : 'dark'))
+  const updatedTitle = data?.timestamp ? `Data updated ${data.timestamp}` : undefined
+  const schwabLive = data?.schwab_status ? data.schwab_status === 'live' : undefined
+  const onSchwabReconnect = schwabNeedsAuth ? () => setSchwabPromptHidden(false) : undefined
+
+  if (tablet) {
+    return (
+      <ViewModeContext.Provider value={[mode, setMode]}>
+      <TabletFrame sidebar={
+        <TabletSidebar
+          active={activeTab} onTab={handleTabChange}
+          persistent={sidebarPersistent} open={!sidebarPersistent && drawerOpen} onClose={closeDrawer}
+          ground={ground} onGround={onGround}
+          schwabLive={schwabLive} onSchwabReconnect={onSchwabReconnect} updatedTitle={updatedTitle}
+        />
+      }>
+        <main ref={mainRef} className="fd-tablet-main" style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+          <TabletTopBar
+            active={activeTab} showMenu={!sidebarPersistent} onMenu={() => setDrawerOpen(true)}
+            mode={mode} onMode={setMode}
+            onFind={() => openFind()} onRefresh={handleRefresh} isRefreshing={isRefreshing}
+          />
+          <PullIndicator pull={ptr.pull} armed={ptr.armed} />
+          {body}
+        </main>
+      </TabletFrame>
+      </ViewModeContext.Provider>
+    )
+  }
+
+  return (
+    <ViewModeContext.Provider value={[mode, setMode]}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <main ref={mainRef} style={{ flex: 1, overflowY: 'auto' }}>
+      <AppHeader
+        active={activeTab} onTab={handleTabChange}
+        mode={mode} onMode={setMode}
+        ground={ground} onGround={onGround}
+        updatedTitle={updatedTitle}
+        schwabLive={schwabLive}
+        onRefresh={handleRefresh} isRefreshing={isRefreshing}
+        onFind={() => openFind()}
+        onSchwabReconnect={onSchwabReconnect}
+      />
+      {body}
       </main>
     </div>
     </ViewModeContext.Provider>

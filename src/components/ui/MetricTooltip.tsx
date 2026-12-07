@@ -58,11 +58,11 @@ export function MetricTooltip({ metricId, label, size = 10 }: Props) {
   // Close on outside click (handles click-to-open usage on touch devices).
   useEffect(() => {
     if (!open) return
-    const onDocClick = (e: MouseEvent) => {
+    const onDocClick = (e: PointerEvent) => {
       if (!ref.current || !ref.current.contains(e.target as Node)) setOpen(false)
     }
-    document.addEventListener('mousedown', onDocClick)
-    return () => document.removeEventListener('mousedown', onDocClick)
+    document.addEventListener('pointerdown', onDocClick)
+    return () => document.removeEventListener('pointerdown', onDocClick)
   }, [open])
 
   // Don't render the glyph at all if there's no baked explainer for this id —
@@ -73,11 +73,14 @@ export function MetricTooltip({ metricId, label, size = 10 }: Props) {
     <span
       ref={ref}
       style={{ position: 'relative', display: 'inline-block', lineHeight: 0 }}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      // Hover opens for a mouse only: on touch, iOS fires a synthetic mouseenter
+      // right before the click, which would open-then-toggle-closed on one tap.
+      onPointerEnter={e => { if (e.pointerType === 'mouse') setOpen(true) }}
+      onPointerLeave={e => { if (e.pointerType === 'mouse') setOpen(false) }}
     >
       <button
         type="button"
+        className="fd-info-btn"
         onClick={(e) => { e.stopPropagation(); setOpen(o => !o) }}
         title={`What is ${label ?? metricId}?`}
         aria-label={`Explain ${label ?? metricId}`}

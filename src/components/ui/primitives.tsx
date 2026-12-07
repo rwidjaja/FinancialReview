@@ -98,12 +98,12 @@ export function PageHero({ eyebrow, eyebrowRight, before, em, after, lead, child
     </>)
   }
   const text = (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, padding: bleed ? '64px 48px 56px' : undefined, minWidth: 0 }}>
+    <div className="fd-hero-text" style={{ display: 'flex', flexDirection: 'column', gap: 24, padding: bleed ? '64px var(--fd-gutter, 48px) 56px' : undefined, minWidth: 0 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
         <span style={{ ...mono, fontSize: 13, color: 'var(--fd-accent)' }}>{eyebrow}</span>
         {eyebrowRight}
       </div>
-      <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 400, fontSize: 80, lineHeight: 0.85, letterSpacing: '-0.02em', margin: 0 }}>
+      <h1 className="fd-hero-h1" style={{ fontFamily: 'var(--font-display)', fontWeight: 400, fontSize: 80, lineHeight: 0.85, letterSpacing: '-0.02em', margin: 0 }}>
         {before}<em>{em}</em>{after}
       </h1>
       {lead && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 18, lineHeight: 1.35, maxWidth: 640 }}>{lead}</div>}
@@ -112,13 +112,13 @@ export function PageHero({ eyebrow, eyebrowRight, before, em, after, lead, child
   )
   if (bleed) {
     return (
-      <section style={{ display: 'grid', gridTemplateColumns: aside ? 'minmax(0,7fr) minmax(0,5fr)' : '1fr', margin: '0 -48px' }}>
+      <section className={aside ? 'fd-hero fd-hero-split' : 'fd-hero'} style={{ display: 'grid', gridTemplateColumns: aside ? 'minmax(0,7fr) minmax(0,5fr)' : '1fr', margin: '0 calc(-1 * var(--fd-gutter, 48px))' }}>
         {text}{aside}
       </section>
     )
   }
   return (
-    <section style={{ padding: '56px 0 40px', display: 'grid', gridTemplateColumns: aside ? 'minmax(0,7fr) minmax(0,5fr)' : '1fr', gap: 48, alignItems: 'start' }}>
+    <section className={aside ? 'fd-hero fd-hero-split' : 'fd-hero'} style={{ padding: '56px 0 40px', display: 'grid', gridTemplateColumns: aside ? 'minmax(0,7fr) minmax(0,5fr)' : '1fr', gap: 48, alignItems: 'start' }}>
       {text}{aside}
     </section>
   )
@@ -180,10 +180,10 @@ export function KpiStrip({ items, size = 44, bleed = false }: { items: Kpi[]; si
     ) : null
   }
   return (
-    <section style={{
+    <section className="fd-kpis" data-n={items.length} style={{
       display: 'grid', gridTemplateColumns: `repeat(${items.length}, minmax(0,1fr))`,
       borderTop: '1px solid var(--fd-hairline)', borderBottom: '1px solid var(--fd-hairline)',
-      ...(bleed ? { margin: '0 -48px', padding: '0 48px' } : null),
+      ...(bleed ? { margin: '0 calc(-1 * var(--fd-gutter, 48px))', padding: '0 var(--fd-gutter, 48px)' } : null),
     }}>
       {items.map((k, i) => (
         <div key={i} style={{ padding: '32px 24px 32px 0', marginRight: 24, borderRight: '1px solid var(--fd-hairline)', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
@@ -261,7 +261,7 @@ export function AttentionRow({ status, title, msg, tab, onClick }: { status: Sta
 
 // ── Tile grid (replaces Tile / MetricCell): hairline grid, no cards ─────────
 export function TileGrid({ cols, children }: { cols: number; children: ReactNode }) {
-  return <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gap: 1, background: 'var(--fd-hairline)', border: '1px solid var(--fd-hairline)' }}>{children}</div>
+  return <div className="fd-tilegrid" data-cols={cols} style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gap: 1, background: 'var(--fd-hairline)', border: '1px solid var(--fd-hairline)' }}>{children}</div>
 }
 export function GridTile({ label, value, sub, status }: { label: string; value: ReactNode; sub?: ReactNode; status?: Status }) {
   return (
@@ -279,7 +279,7 @@ export function Segmented<T extends string>({ value, options, onChange, size = '
 }) {
   const h = size === 'sm' ? 30 : 40
   return (
-    <div role="tablist" style={{ display: 'flex', border: '1px solid var(--fd-rule)' }}>
+    <div role="tablist" className="fd-seg" style={{ display: 'flex', border: '1px solid var(--fd-rule)' }}>
       {options.map(o => {
         const on = o.id === value
         return (
@@ -351,7 +351,7 @@ export function MainRail({ main, rail, split = '8/4' }: { main: ReactNode; rail:
     return <div style={{ display: 'flex', flexDirection: 'column', gap: 56, minWidth: 0 }}>{main}{rail}</div>
   }
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,${a}fr) minmax(0,${b}fr)`, gap: 56, alignItems: 'start' }}>
+    <div className="fd-mainrail" style={{ display: 'grid', gridTemplateColumns: `minmax(0,${a}fr) minmax(0,${b}fr)`, gap: 56, alignItems: 'start' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 56, minWidth: 0 }}>{main}</div>
       <aside style={{ display: 'flex', flexDirection: 'column', gap: 40, minWidth: 0 }}>{rail}</aside>
     </div>
@@ -495,5 +495,5 @@ export function SegBtn({ active, onClick, children, title }: { active: boolean; 
   )
 }
 export function SegGroup({ children }: { children: ReactNode }) {
-  return <div role="tablist" style={{ display: 'inline-flex', border: '1px solid var(--fd-rule)', flexShrink: 0 }}>{children}</div>
+  return <div role="tablist" className="fd-seg" style={{ display: 'inline-flex', border: '1px solid var(--fd-rule)', flexShrink: 0 }}>{children}</div>
 }

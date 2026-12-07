@@ -108,8 +108,11 @@ export function InlineTooltip({ text, label, color }: { text: string; label: str
   const [open, setOpen] = useState(false)
   return (
     <span style={{ position: 'relative', display: 'inline-block', lineHeight: 0 }}
-      onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      <button type="button" onClick={e => { e.stopPropagation(); setOpen(o => !o) }}
+      // Hover opens for a mouse only: on touch, iOS fires a synthetic mouseenter
+      // right before the click, which would open-then-toggle-closed on one tap.
+      onPointerEnter={e => { if (e.pointerType === 'mouse') setOpen(true) }}
+      onPointerLeave={e => { if (e.pointerType === 'mouse') setOpen(false) }}>
+      <button type="button" className="fd-info-btn" aria-label={`Explain ${label}`} onClick={e => { e.stopPropagation(); setOpen(o => !o) }}
         style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           width: 14, height: 14, padding: 0, marginLeft: 4,
