@@ -2684,7 +2684,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length', len(body))
                 self.end_headers()
                 self.wfile.write(body)
-                
+
+            except (BrokenPipeError, ConnectionResetError):
+                # Client went away (page reload after a PWA update, app
+                # backgrounded). The cache above is already updated.
+                print("[refresh] client disconnected before the response; cache was updated")
             except Exception as ex:
                 print(f"[refresh] ✗ ERROR: {ex}")
                 traceback.print_exc()
