@@ -129,6 +129,19 @@ function Dashboard() {
 
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     if (_urlResearch) return 'research'
+    // ?tab=<id> deep link (push-notification taps). Consumed once: persisted as
+    // the active tab, then stripped from the URL so a reload doesn't re-apply it.
+    const _urlTab = new URLSearchParams(window.location.search).get('tab')
+    if (_urlTab) {
+      const t = resolveLegacyTabId(_urlTab)
+      try {
+        localStorage.setItem(TAB_STORAGE_KEY, t)
+        const u = new URL(window.location.href)
+        u.searchParams.delete('tab')
+        window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash)
+      } catch { /* private mode */ }
+      return t
+    }
     const stored = localStorage.getItem(TAB_STORAGE_KEY) ?? 'overview'
     return resolveLegacyTabId(stored)
   })

@@ -5178,6 +5178,14 @@ def fetch_all_data() -> Dict[str, Any]:
         if _sigs:
             _dbm_signals.signals_save(now[:10], _sigs)
         result["signals"] = _sigs
+        # Web Push for NEW high-severity findings (deduped per day). Enqueue
+        # only — never blocks or fails the refresh.
+        try:
+            import push_notify as _push
+            _push.notify_signals(_sigs)
+        except Exception as _pe:
+            if _VERBOSE:
+                print(f"[fetch] push enqueue failed: {_pe}")
     except Exception as _sig_err:
         if _VERBOSE:
             print(f"[fetch] signals layer failed: {_sig_err}")

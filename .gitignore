@@ -16,6 +16,9 @@ server/account_mapping.json
 server/personal.json
 server/*.json.bak*
 server/.desc_symbol_cache.json
+# Web Push VAPID private key (generated on first run by server/push_notify.py)
+server/vapid_keys.json
+server/vapid_keys.json.tmp
 __pycache__/
 *.pyc
 server/transactions.csv

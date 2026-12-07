@@ -32,7 +32,10 @@ def _utc_now_iso() -> str:
     """Naive UTC ISO timestamp — same format datetime.utcnow().isoformat() produced."""
     return datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
-_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.db")
+# DASHBOARD_DB_PATH lets tests / scratch servers point at a throwaway database
+# without ever opening (or creating) the real dashboard.db.
+_DB_PATH = os.environ.get("DASHBOARD_DB_PATH") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "dashboard.db")
 _SERVER_DIR = os.path.dirname(os.path.abspath(__file__))
 _local = threading.local()
 
@@ -228,6 +231,34 @@ def _init_schema() -> None:
         CREATE TABLE IF NOT EXISTS realized_trade_fetch_log (
             period_key  TEXT PRIMARY KEY,   -- e.g. '2025-Q4' or '2026-01' … '2026-04'
             fetched_at  TEXT NOT NULL
+        );
+
+        -- Web Push: one row per browser/device subscription (endpoint is unique
+        -- per device+origin). Rows are deleted when the push service says the
+        -- subscription is gone (404/410).
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+            endpoint        TEXT PRIMARY KEY,
+            p256dh          TEXT NOT NULL,
+            auth            TEXT NOT NULL,
+            user_agent      TEXT NOT NULL DEFAULT '',
+            created_at      TEXT NOT NULL,
+            last_success_at TEXT,
+            last_error      TEXT
+        );
+
+        -- Web Push dedupe ledger: (key, day) inserted once when a notification
+        -- for that finding is sent, so the same finding notifies at most once/day.
+        CREATE TABLE IF NOT EXISTS push_sent (
+            key     TEXT NOT NULL,
+            day     TEXT NOT NULL,
+            sent_at REAL NOT NULL,
+            PRIMARY KEY (key, day)
+        );
+
+        -- Web Push preferences (single JSON blob keyed 'prefs').
+        CREATE TABLE IF NOT EXISTS push_state (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
         );
     """)
     c.commit()
@@ -1461,6 +1492,81 @@ def balance_snapshots_range(start_date: str, end_date: str) -> list:
         (start_date, end_date),
     ).fetchall()
     return [_snap_row(r) for r in rows]
+
+
+# ── Web Push (subscriptions, dedupe ledger, prefs) ───────────────────────────
+
+def push_sub_upsert(endpoint: str, p256dh: str, auth: str, user_agent: str = "") -> None:
+    c = _conn()
+    c.execute(
+        """INSERT INTO push_subscriptions(endpoint, p256dh, auth, user_agent, created_at)
+           VALUES(?,?,?,?,?)
+           ON CONFLICT(endpoint) DO UPDATE SET
+             p256dh=excluded.p256dh, auth=excluded.auth,
+             user_agent=excluded.user_agent, last_error=NULL""",
+        (endpoint, p256dh, auth, (user_agent or "")[:300], _utc_now_iso()),
+    )
+    c.commit()
+
+
+def push_sub_delete(endpoint: str) -> bool:
+    c = _conn()
+    res = c.execute("DELETE FROM push_subscriptions WHERE endpoint=?", (endpoint,))
+    c.commit()
+    return (res.rowcount or 0) > 0
+
+
+def push_subs_get_all() -> list:
+    rows = _conn().execute(
+        "SELECT * FROM push_subscriptions ORDER BY created_at").fetchall()
+    return [dict(r) for r in rows]
+
+
+def push_sub_mark(endpoint: str, ok: bool, error: str = "") -> None:
+    c = _conn()
+    if ok:
+        c.execute("UPDATE push_subscriptions SET last_success_at=?, last_error=NULL "
+                  "WHERE endpoint=?", (_utc_now_iso(), endpoint))
+    else:
+        c.execute("UPDATE push_subscriptions SET last_error=? WHERE endpoint=?",
+                  ((error or "")[:300], endpoint))
+    c.commit()
+
+
+def push_sent_claim(key: str, day: str) -> bool:
+    """Atomically record (key, day). True if this call claimed it (not sent yet)."""
+    c = _conn()
+    res = c.execute("INSERT OR IGNORE INTO push_sent(key, day, sent_at) VALUES(?,?,?)",
+                    (key, day, time.time()))
+    c.commit()
+    return (res.rowcount or 0) == 1
+
+
+def push_sent_release(key: str, day: str) -> None:
+    """Undo a claim (e.g. nothing was actually delivered)."""
+    c = _conn()
+    c.execute("DELETE FROM push_sent WHERE key=? AND day=?", (key, day))
+    c.commit()
+
+
+def push_sent_prune(keep_days: int = 30) -> int:
+    c = _conn()
+    res = c.execute("DELETE FROM push_sent WHERE sent_at < ?",
+                    (time.time() - keep_days * 86400,))
+    c.commit()
+    return res.rowcount or 0
+
+
+def push_state_get(key: str) -> Optional[Any]:
+    row = _conn().execute("SELECT value FROM push_state WHERE key=?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else None
+
+
+def push_state_set(key: str, value: Any) -> None:
+    c = _conn()
+    c.execute("INSERT OR REPLACE INTO push_state(key, value) VALUES(?,?)",
+              (key, json.dumps(value)))
+    c.commit()
 
 
 # ── Init on import ────────────────────────────────────────────────────────────

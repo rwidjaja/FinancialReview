@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { SchwabCostEditor } from './SchwabCostEditor'
 import { AlertManager } from './AlertManager'
+import { NotificationsPanel } from './NotificationsPanel'
 import { PersonalEditor } from './PersonalEditor'
 import { TaxBracketsEditor } from './TaxBracketsEditor'
 import { WsSection } from '../workspace/WorkspaceContext'
@@ -25,6 +26,7 @@ type Section =
   | 'schwab_cost' | 'price_alerts'
   | 'personal_json' | 'account_mapping'
   | 'tax_brackets_json'
+  | 'notifications'
 
 interface SettingsData {
   target_roth?: Record<string, number>
@@ -437,6 +439,7 @@ const SECTIONS: { id: Section; label: string; group: string; file: string }[] = 
   { id: 'target_roth',       label: 'Roth allocation',    group: 'Allocations', file: 'target_roth.json' },
   { id: 'target_taxable',    label: 'Taxable allocation', group: 'Allocations', file: 'target_taxable.json' },
   { id: 'price_alerts',      label: 'Price alerts',       group: 'Tools',       file: 'price alerts' },
+  { id: 'notifications',     label: 'Notifications',      group: 'Tools',       file: 'web push' },
   { id: 'ai_keys',           label: 'AI and Ollama keys', group: 'Tools',       file: 'ai_keys.json' },
   { id: 'schwab_cost',       label: 'Cost basis',         group: 'Tools',       file: 'schwab_cost.json' },
 ]
@@ -514,6 +517,9 @@ export function SettingsTab({ onRefresh }: { onRefresh?: () => void }) {
         </div>
         {loading && <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.03em', color: 'var(--fd-muted)' }}>Loading config files…</div>}
         {loadErr && <div style={{ color: 'var(--fd-negative)', fontSize: 14 }}>Error: {loadErr}</div>}
+
+        {/* Not file-backed: works even if /api/settings failed to load. */}
+        {active === 'notifications' && <NotificationsPanel />}
 
         {!loading && !loadErr && cfg && (
           <>

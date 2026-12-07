@@ -25,3 +25,6 @@ yfinance>=0.2.54          # price fetching, benchmark comparisons, research tab
 pandas>=2.2.0             # data manipulation in data_fetcher, research, dash_tab_ai
 numpy>=2.0.0              # simulation engine (Monte Carlo, sequence risk, optimizer)
 pandas_market_calendars>=5.4.0   # NYSE holiday/early-close calendar (market_calendar.py)
+
+# Web Push notifications (push_notify.py) — VAPID + RFC 8291 payload encryption
+pywebpush>=2.0.0

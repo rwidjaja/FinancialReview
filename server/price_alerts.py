@@ -129,6 +129,13 @@ def check_alerts(snapshots: dict) -> list:
             updated["triggered_at"]    = triggered_at
             updated["triggered_price"] = triggered_price
             newly_triggered.append(updated)
+            # Web Push (lock-screen notification). Only enqueues — the send
+            # happens on push_notify's background thread.
+            try:
+                import push_notify as _push
+                _push.notify_price_alert(updated)
+            except Exception as _pe:
+                print(f"[alerts] push enqueue failed: {_pe}")
             print(f"[alerts] 🔔 {symbol} {direction} "
                   f"{'$' if mode == 'price' else ''}{threshold}{'%' if mode == 'pct' else ''} "
                   f"→ triggered at ${current_price:.2f}")

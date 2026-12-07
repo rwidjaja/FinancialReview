@@ -661,6 +661,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
     timeout = 30
 
     def do_GET(self):
+        # Web Push routes (subscriptions, prefs, test) — see routes_push.py
+        if self.path.startswith('/api/push/'):
+            from routes_push import handle as _push
+            if not _push(self):
+                self.send_response(404); self.end_headers()
+            return
+
         # Trade Simulation routes
         if self.path.startswith('/api/sim/'):
             from routes_sim import handle as _sim
@@ -2041,6 +2048,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
 
+        # Web Push routes (subscriptions, prefs, test) — see routes_push.py
+        if self.path.startswith('/api/push/'):
+            from routes_push import handle as _push
+            if not _push(self):
+                self.send_response(404); self.end_headers()
+            return
+
         # ── Balance snapshot: capture now ────────────────────────────────────────
         if self.path == '/api/balance-history/capture':
             # POST — record current portfolio value as close/manual, and also
@@ -2967,6 +2981,14 @@ def main():
     # Open captured at/after 09:31 ET, close at/after 16:10 ET.
     bal_thread = threading.Thread(target=_balance_snapshot_loop, daemon=True, name="bal-scheduler")
     bal_thread.start()
+
+    # Web Push: daily-summary scheduler + dedupe-ledger pruning (no-op unless
+    # the user enabled the daily summary in Settings → Notifications).
+    try:
+        import push_notify as _push_notify
+        _push_notify.start_scheduler()
+    except Exception as _pe:
+        print(f"[push] scheduler not started: {_pe}")
     if _is_market_open():
         print(f"Auto-refresh: every {_SERVER_REFRESH_INTERVAL_MARKET//60} min (market is open)")
     else:

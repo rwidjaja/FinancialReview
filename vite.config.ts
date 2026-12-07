@@ -55,6 +55,10 @@ export default defineConfig({
           { urlPattern: ({ url }) => url.pathname.startsWith('/api/'), handler: 'NetworkOnly' },
         ],
         cleanupOutdatedCaches: true,
+        // Web Push handlers (push / notificationclick / pushsubscriptionchange)
+        // live in public/push-sw.js and are pulled into the generated SW, so
+        // precaching, the /api NetworkOnly route and autoUpdate stay Workbox-generated.
+        importScripts: ['push-sw.js'],
       },
     }),
     ...(analyze
