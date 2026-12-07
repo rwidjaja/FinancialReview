@@ -106,6 +106,24 @@ def _b64url(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
 
+_SMTP_PATH = os.path.join(_DIR, "smtp-credentials.json")
+
+
+def _smtp_subject() -> Optional[str]:
+    """mailto: contact for the VAPID `sub` claim, from the email-briefing
+    config (to_email, else smtp_user). None if unavailable."""
+    try:
+        with open(_SMTP_PATH) as f:
+            cfg = json.load(f)
+        for key in ("to_email", "smtp_user"):
+            addr = (cfg.get(key) or "").strip()
+            if "@" in addr and " " not in addr:
+                return "mailto:" + addr
+    except Exception:
+        pass
+    return None
+
+
 def load_vapid(path: Optional[str] = None) -> dict:
     """Return {private_key_pem, public_key, subject}; generate + persist on first run."""
     global _vapid_cache
@@ -137,7 +155,8 @@ def load_vapid(path: Optional[str] = None) -> dict:
                 json.dump(data, f, indent=2)
             os.replace(tmp, path)
             print(f"[push] generated VAPID keypair → {path}")
-        data.setdefault("subject", _DEFAULT_SUBJECT)
+        if not data.get("subject") or data["subject"] == _DEFAULT_SUBJECT:
+            data["subject"] = _smtp_subject() or _DEFAULT_SUBJECT
         data["_path"] = path
         _vapid_cache = data
         return data
